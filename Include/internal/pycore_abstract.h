@@ -101,6 +101,7 @@ PyAPI_FUNC(PyObject*) PyNumber_Index_Inlineable(PyObject *o, struct _PyInterpret
 PyAPI_FUNC(PyObject*) PyNumber_Float_Inlineable(PyObject *o, struct _PyInterpreterFrame **inlined);
 PyObject *PyObject_SetItem_Inlineable(PyObject *o, PyObject *key, PyObject *v, struct _PyInterpreterFrame **inlined);
 PyObject *PyObject_DelItem_Inlineable(PyObject *o, PyObject *key, struct _PyInterpreterFrame **inlined);
+PyObject *PyObject_Format_Inlineable(PyObject *obj, PyObject *format_spec, struct _PyInterpreterFrame **inlined);
 
 #ifdef __cplusplus
 }

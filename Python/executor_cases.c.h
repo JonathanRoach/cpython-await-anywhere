@@ -7068,9 +7068,22 @@
             value = stack_pointer[-1];
             PyObject *value_o = PyStackRef_AsPyObjectBorrow(value);
             if (!PyUnicode_CheckExact(value_o)) {
+                _PyInterpreterFrame *inlined = frame;
                 _PyFrame_SetStackPointer(frame, stack_pointer);
-                PyObject *res_o = PyObject_Format(value_o, NULL);
+                PyObject *res_o = PyObject_Format_Inlineable(value_o, NULL, tstate->interp->eval_frame ? NULL : &inlined);
                 stack_pointer = _PyFrame_GetStackPointer(frame);
+                if ( inlined != frame ){
+                    _PyFrame_SetStackPointer(frame, stack_pointer);
+                    _PyStackRef tmp = value;
+                    value = PyStackRef_NULL;
+                    stack_pointer[-1] = value;
+                    PyStackRef_CLOSE(tmp);
+                    stack_pointer = _PyFrame_GetStackPointer(frame);
+                    stack_pointer += -1;
+                    assert(WITHIN_STACK_BOUNDS());
+                    frame->return_offset = 1 ;
+                    DISPATCH_INLINED(inlined);
+                }
                 stack_pointer += -1;
                 assert(WITHIN_STACK_BOUNDS());
                 _PyFrame_SetStackPointer(frame, stack_pointer);
@@ -7097,8 +7110,27 @@
             _PyStackRef res;
             fmt_spec = stack_pointer[-1];
             value = stack_pointer[-2];
+            _PyInterpreterFrame *inlined = frame;
             _PyFrame_SetStackPointer(frame, stack_pointer);
-            PyObject *res_o = PyObject_Format(PyStackRef_AsPyObjectBorrow(value), PyStackRef_AsPyObjectBorrow(fmt_spec));
+            PyObject *res_o = PyObject_Format_Inlineable(PyStackRef_AsPyObjectBorrow(value), PyStackRef_AsPyObjectBorrow(fmt_spec), tstate->interp->eval_frame ? NULL : &inlined);
+            stack_pointer = _PyFrame_GetStackPointer(frame);
+            if ( inlined != frame ){
+                _PyFrame_SetStackPointer(frame, stack_pointer);
+                _PyStackRef tmp = fmt_spec;
+                fmt_spec = PyStackRef_NULL;
+                stack_pointer[-1] = fmt_spec;
+                PyStackRef_CLOSE(tmp);
+                tmp = value;
+                value = PyStackRef_NULL;
+                stack_pointer[-2] = value;
+                PyStackRef_CLOSE(tmp);
+                stack_pointer = _PyFrame_GetStackPointer(frame);
+                stack_pointer += -2;
+                assert(WITHIN_STACK_BOUNDS());
+                frame->return_offset = 1 ;
+                DISPATCH_INLINED(inlined);
+            }
+            _PyFrame_SetStackPointer(frame, stack_pointer);
             _PyStackRef tmp = fmt_spec;
             fmt_spec = PyStackRef_NULL;
             stack_pointer[-1] = fmt_spec;

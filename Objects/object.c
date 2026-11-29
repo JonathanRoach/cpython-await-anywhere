@@ -823,19 +823,32 @@ PyObject_Repr(PyObject *v)
     return PyObject_Repr_Inlineable(v, NULL);
 }
 
-PyObject *
-PyObject_Str(PyObject *v)
-{
-    PyObject *res;
+RETURNACTION_STDCLASSDECLARATION(PyObject_Str_Inlineable)
+
+struct PyObject_Str_Inlineable_State {
+    ReturnAction_State base;
+    PyObject *v;
+};
+
+static void PyObject_Str_Inlineable_WrappedInit(PyObject_Str_Inlineable_State *wrapped, PyObject_Str_Inlineable_State *state){
+    ReturnAction_BaseWrappedInit(&wrapped->base, &state->base);
+    wrapped->v = Py_NewRef(state->v);
+}
+
+static void PyObject_Str_Inlineable_WrappedDtor(PyObject_Str_Inlineable_State *wrapped){
+    Py_DECREF(wrapped->v);
+}
+
+RETURNACTION_STEPDEFINITION(PyObject_Str_Inlineable, 1)
     if (PyErr_CheckSignals())
         return NULL;
-    if (v == NULL)
+    if (state->v == NULL)
         return PyUnicode_FromString("<NULL>");
-    if (PyUnicode_CheckExact(v)) {
-        return Py_NewRef(v);
+    if (PyUnicode_CheckExact(state->v)) {
+        return Py_NewRef(state->v);
     }
-    if (Py_TYPE(v)->tp_str == NULL)
-        return PyObject_Repr(v);
+    if (Py_TYPE(state->v)->tp_str == NULL)
+        return PyObject_Repr_Inlineable(state->v, inlined);
 
     PyThreadState *tstate = _PyThreadState_GET();
 #ifdef Py_DEBUG
@@ -850,22 +863,42 @@ PyObject_Str(PyObject *v)
     if (_Py_EnterRecursiveCallTstate(tstate, " while getting the str of an object")) {
         return NULL;
     }
-    res = PyType_Call_tp_str(Py_TYPE(v), v);
+    result = PyType_Call_tp_str_Inlineable(Py_TYPE(state->v), state->v, inlined);
     _Py_LeaveRecursiveCallTstate(tstate);
+    RETURNACTION_CHECKINLINED(1)
 
-    if (res == NULL) {
+    if (result == NULL) {
         return NULL;
     }
-    if (!PyUnicode_Check(res)) {
+    if (!PyUnicode_Check(result)) {
         _PyErr_Format(tstate, PyExc_TypeError,
                       "__str__ returned non-string (type %.200s)",
-                      Py_TYPE(res)->tp_name);
-        Py_DECREF(res);
+                      Py_TYPE(result)->tp_name);
+        Py_DECREF(result);
         return NULL;
     }
-    assert(_PyUnicode_CheckConsistency(res, 1));
-    return res;
+    assert(_PyUnicode_CheckConsistency(result, 1));
+    return result;
 }
+
+
+PyObject *
+PyObject_Str_Inlineable(PyObject *v, struct _PyInterpreterFrame **inlined)
+{
+    PyObject_Str_Inlineable_State state = {
+        .base.step = 0,
+        .v = v,
+    };
+    return PyObject_Str_Inlineable_Step(&state, NULL, inlined);
+}
+
+
+PyObject *
+PyObject_Str(PyObject *v)
+{
+    return PyObject_Str_Inlineable(v, NULL);
+}
+
 
 PyObject *
 PyObject_ASCII(PyObject *v)

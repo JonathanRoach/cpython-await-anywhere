@@ -214,10 +214,12 @@ PyDoc_STRVAR(object___format____doc__,
 "Return str(self) if format_spec is empty. Raise TypeError otherwise.");
 
 static PyObject *
-object___format___impl(PyObject *self, PyObject *format_spec);
+object___format___impl(PyObject *self, PyObject *format_spec,
+                       struct _PyInterpreterFrame **inlined);
 
 static PyObject *
-object___format__(PyObject *self, PyObject *arg)
+object___format___Inlineable(PyObject *self, PyObject *arg,
+   struct _PyInterpreterFrame **inlined)
 {
     PyObject *return_value = NULL;
     PyObject *format_spec;
@@ -227,15 +229,20 @@ object___format__(PyObject *self, PyObject *arg)
         goto exit;
     }
     format_spec = arg;
-    return_value = object___format___impl(self, format_spec);
+    return_value = object___format___impl(self, format_spec, inlined);
 
 exit:
     return return_value;
 }
 
-static struct {char name[];} object___format___MethodName = {.name = "__format__",};
+static PyObject *
+object___format__(PyObject *self, PyObject *arg) {
+    return object___format___Inlineable(self, arg, NULL);
+}
+
+static struct {void *func_inlineable; char name[];} object___format___MethodName = {.func_inlineable = object___format___Inlineable, .name = "__format__",};
 #define OBJECT___FORMAT___METHODDEF    \
-    {object___format___MethodName.name, (PyCFunction)object___format__, METH_O|METH_C_STACK_FRUGAL, object___format____doc__},
+    {object___format___MethodName.name, (PyCFunction)object___format__, METH_O|METH_C_STACK_FRUGAL|METH_C_INLINEABLE, object___format____doc__},
 
 PyDoc_STRVAR(object___sizeof____doc__,
 "__sizeof__($self, /)\n"
@@ -274,4 +281,4 @@ object___dir__(PyObject *self, PyObject *Py_UNUSED(ignored))
 static struct {char name[];} object___dir___MethodName = {.name = "__dir__",};
 #define OBJECT___DIR___METHODDEF    \
     {object___dir___MethodName.name, (PyCFunction)object___dir__, METH_NOARGS|METH_C_STACK_FRUGAL, object___dir____doc__},
-/*[clinic end generated code: output=e6d6439e02b1f073 input=a9049054013a1b77]*/
+/*[clinic end generated code: output=a682854e703f7a50 input=a9049054013a1b77]*/

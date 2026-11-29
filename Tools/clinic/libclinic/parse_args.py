@@ -536,10 +536,23 @@ class ParseArgsCodeGen:
             argname = 'arg'
             if self.parameters[0].name == argname:
                 argname += '_'
-            self.parser_prototype = libclinic.normalize_snippet("""
-                static PyObject *
-                {c_basename}({self_type}{self_name}, PyObject *%s)
-                """ % argname)
+            if self.func.c_inlineable:
+                self.parser_prototype = libclinic.normalize_snippet("""
+                    static PyObject *
+                    {c_basename}_Inlineable({self_type}{self_name}, PyObject *%s,
+                       struct _PyInterpreterFrame **inlined)
+                    """ % argname)
+                self.non_c_inline_wrapper = libclinic.normalize_snippet("""
+                    static PyObject *
+                    {c_basename}({self_type}{self_name}, PyObject *%s) {{
+                        return {c_basename}_Inlineable({self_name}, %s, NULL);
+                    }}
+                    """ % (argname, argname))
+            else:
+                self.parser_prototype = libclinic.normalize_snippet("""
+                    static PyObject *
+                    {c_basename}({self_type}{self_name}, PyObject *%s)
+                    """ % argname)
 
             displayname = self.parameters[0].get_displayname(0)
             parsearg: str | None

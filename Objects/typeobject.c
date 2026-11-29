@@ -7320,12 +7320,19 @@ object_repr(PyObject *self)
 }
 
 static PyObject *
-object_str(PyObject *self)
+object_str_Inlineable(PyObject *self,
+                   struct _PyInterpreterFrame **inlined)
 {
     if (Py_TYPE(self)->tp_repr){
-        return PyType_Call_tp_repr(Py_TYPE(self), self);
+        return PyType_Call_tp_repr_Inlineable(Py_TYPE(self), self, inlined);
     }
     return object_repr(self);
+}
+
+static PyObject *
+object_str(PyObject *self)
+{
+    return object_str_Inlineable(self, NULL);
 }
 
 static PyObject *
@@ -8216,6 +8223,7 @@ PyDoc_STRVAR(object_init_subclass_doc,
 
 /*[clinic input]
 @c_stack_frugal
+@c_inlineable
 object.__format__
 
   format_spec: unicode
@@ -8227,8 +8235,9 @@ Return str(self) if format_spec is empty. Raise TypeError otherwise.
 [clinic start generated code]*/
 
 static PyObject *
-object___format___impl(PyObject *self, PyObject *format_spec)
-/*[clinic end generated code: output=34897efb543a974b input=079f33bc6bdaf90a]*/
+object___format___impl(PyObject *self, PyObject *format_spec,
+                       struct _PyInterpreterFrame **inlined)
+/*[clinic end generated code: output=9fc2bead30a629b1 input=12e18bb8886f6d36]*/
 {
     /* Issue 7994: If we're converting to a string, we
        should reject format specifications */
@@ -8238,7 +8247,7 @@ object___format___impl(PyObject *self, PyObject *format_spec)
                      Py_TYPE(self)->tp_name);
         return NULL;
     }
-    return PyObject_Str(self);
+    return PyObject_Str_Inlineable(self, inlined);
 }
 
 /*[clinic input]
@@ -8392,6 +8401,9 @@ PyTypeObject PyBaseObject_Type = {
     .tp_functionflags[_PyFunctionIndex_tp_alloc] = Py_FNFLAGS_FRUGAL,
     .tp_functionflags[_PyFunctionIndex_tp_new] = Py_FNFLAGS_FRUGAL,
     .tp_functionflags[_PyFunctionIndex_tp_free] = Py_FNFLAGS_FRUGAL,
+
+    .tp_str_inlineable = object_str_Inlineable,
+    .tp_functionflags[_PyFunctionIndex_tp_str_inlineable] = Py_FNFLAGS_FRUGAL,
 };
 
 
@@ -11795,7 +11807,7 @@ static pytype_slotdef slotdefs[] = {
            _Py_FUNC_CAST(wrapperfunc, wrap_call),
            "__call__($self, /, *args, **kwargs)\n--\n\nCall self as a function.",
            PyWrapperFlag_KEYWORDS),
-    TPSLOT(__str__, tp_str, slot_tp_str, wrap_unaryfunc,
+    TPISLOT(__str__, tp_str, slot_tp_str, wrap_unaryfunc,
            "__str__($self, /)\n--\n\nReturn str(self)."),
     TPISLOT(__getattribute__, tp_getattro, _PyType_Slot_tp_getattr_hook,
            wrap_binaryfunc,
@@ -12042,7 +12054,7 @@ static struct SlotInfos {
     SLOTIINFO(tp,_repr)
     SLOTINFO(tp,_hash)
     SLOTIINFO(tp,_call)
-    SLOTINFO(tp,_str)
+    SLOTIINFO(tp,_str)
     SLOTIINFO(tp,_getattro)
     SLOTIINFO(tp,_setattro)
     SLOTINFO(tp,_traverse)

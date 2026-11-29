@@ -15652,8 +15652,8 @@ arg_as_utf8(PyObject *obj, const char *name)
 }
 
 static PyObject *
-unicode_vectorcall(PyObject *type, PyObject *const *args,
-                   size_t nargsf, PyObject *kwnames)
+unicode_vectorcall_Inlineable(PyObject *type, PyObject *const *args,
+                   size_t nargsf, PyObject *kwnames, struct _PyInterpreterFrame **inlined)
 {
     assert(Py_Is(_PyType_CAST(type), &PyUnicode_Type));
 
@@ -15682,7 +15682,7 @@ unicode_vectorcall(PyObject *type, PyObject *const *args,
     }
     PyObject *object = args[0];
     if (nargs == 1) {
-        return PyObject_Str(object);
+        return PyObject_Str_Inlineable(object, inlined);
     }
     const char *encoding = arg_as_utf8(args[1], "encoding");
     if (encoding == NULL) {
@@ -15697,6 +15697,15 @@ unicode_vectorcall(PyObject *type, PyObject *const *args,
     }
     return PyUnicode_FromEncodedObject(object, encoding, errors);
 }
+
+
+static PyObject *
+unicode_vectorcall(PyObject *type, PyObject *const *args,
+                   size_t nargsf, PyObject *kwnames)
+{
+    return unicode_vectorcall_Inlineable(type, args, nargsf, kwnames, NULL);
+}
+
 
 static PyObject *
 unicode_subtype_new(PyTypeObject *type, PyObject *unicode)
@@ -15839,8 +15848,13 @@ PyTypeObject PyUnicode_Type = {
     0,                            /* tp_alloc */
     unicode_new,                  /* tp_new */
     PyObject_Free,                /* tp_free */
+
     .tp_vectorcall = unicode_vectorcall,
     .tp_functionflags[_PyFunctionIndex_tp_vectorcall] = Py_FNFLAGS_FRUGAL,
+
+    .tp_vectorcall_inlineable = unicode_vectorcall_Inlineable,
+    .tp_functionflags[_PyFunctionIndex_tp_vectorcall_inlineable] = Py_FNFLAGS_FRUGAL,
+
     .tp_functionflags[_PyFunctionIndex_tp_dealloc] = Py_FNFLAGS_FRUGAL,
     .tp_functionflags[_PyFunctionIndex_tp_repr] = Py_FNFLAGS_FRUGAL,
     .tp_functionflags[_PyFunctionIndex_tp_hash] = Py_FNFLAGS_FRUGAL,

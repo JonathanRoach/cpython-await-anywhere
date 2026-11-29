@@ -5318,7 +5318,14 @@ dummy_func(
             /* If value is a unicode object, then we know the result
              * of format(value) is value itself. */
             if (!PyUnicode_CheckExact(value_o)) {
-                PyObject *res_o = PyObject_Format(value_o, NULL);
+                _PyInterpreterFrame *inlined = frame;
+                PyObject *res_o = PyObject_Format_Inlineable(value_o, NULL, tstate->interp->eval_frame ? NULL : &inlined);
+                if ( inlined != frame ){
+                    // Manipulate stack directly because we exit with DISPATCH_INLINED().
+                    DECREF_INPUTS();
+                    frame->return_offset = INSTRUCTION_SIZE;
+                    DISPATCH_INLINED(inlined);
+                }
                 PyStackRef_CLOSE(value);
                 ERROR_IF(res_o == NULL);
                 res = PyStackRef_FromPyObjectSteal(res_o);
@@ -5330,7 +5337,14 @@ dummy_func(
         }
 
         inst(FORMAT_WITH_SPEC, (value, fmt_spec -- res)) {
-            PyObject *res_o = PyObject_Format(PyStackRef_AsPyObjectBorrow(value), PyStackRef_AsPyObjectBorrow(fmt_spec));
+            _PyInterpreterFrame *inlined = frame;
+            PyObject *res_o = PyObject_Format_Inlineable(PyStackRef_AsPyObjectBorrow(value), PyStackRef_AsPyObjectBorrow(fmt_spec), tstate->interp->eval_frame ? NULL : &inlined);
+            if ( inlined != frame ){
+                // Manipulate stack directly because we exit with DISPATCH_INLINED().
+                DECREF_INPUTS();
+                frame->return_offset = INSTRUCTION_SIZE;
+                DISPATCH_INLINED(inlined);
+            }
             DECREF_INPUTS();
             ERROR_IF(res_o == NULL);
             res = PyStackRef_FromPyObjectSteal(res_o);

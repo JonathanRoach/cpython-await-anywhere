@@ -985,51 +985,72 @@ _PyBuffer_ReleaseInInterpreterAndRawFree(PyInterpreterState *interp,
     return _Py_CallInInterpreterAndRawFree(interp, _buffer_release_call, view);
 }
 
-PyObject *
-PyObject_Format(PyObject *obj, PyObject *format_spec)
-{
+RETURNACTION_STDCLASSDECLARATION(PyObject_Format_Inlineable)
+
+struct PyObject_Format_Inlineable_State {
+    ReturnAction_State base;
+    PyObject *obj;
+    PyObject *format_spec;
+};
+
+static void PyObject_Format_Inlineable_WrappedInit(PyObject_Format_Inlineable_State *wrapped, PyObject_Format_Inlineable_State *state){
+    ReturnAction_BaseWrappedInit(&wrapped->base, &state->base);
+    wrapped->obj = Py_NewRef(state->obj);
+    wrapped->format_spec = Py_XNewRef(state->format_spec);
+}
+
+static void PyObject_Format_Inlineable_WrappedDtor(PyObject_Format_Inlineable_State *wrapped){
+    Py_DECREF(wrapped->obj);
+    Py_XDECREF(wrapped->format_spec);
+}
+
+RETURNACTION_STEPDEFINITION(PyObject_Format_Inlineable, 1)
     PyObject *meth;
     PyObject *empty = NULL;
-    PyObject *result = NULL;
 
-    if (format_spec != NULL && !PyUnicode_Check(format_spec)) {
+    if (state->format_spec != NULL && !PyUnicode_Check(state->format_spec)) {
         PyErr_Format(PyExc_SystemError,
                      "Format specifier must be a string, not %.200s",
-                     Py_TYPE(format_spec)->tp_name);
+                     Py_TYPE(state->format_spec)->tp_name);
         return NULL;
     }
 
     /* Fast path for common types. */
-    if (format_spec == NULL || PyUnicode_GET_LENGTH(format_spec) == 0) {
-        if (PyUnicode_CheckExact(obj)) {
-            return Py_NewRef(obj);
+    if (state->format_spec == NULL || PyUnicode_GET_LENGTH(state->format_spec) == 0) {
+        if (PyUnicode_CheckExact(state->obj)) {
+            return Py_NewRef(state->obj);
         }
-        if (PyLong_CheckExact(obj)) {
-            return PyObject_Str(obj);
+        if (PyLong_CheckExact(state->obj)) {
+            return PyObject_Str_Inlineable(state->obj, inlined);
         }
-    }
-
-    /* If no format_spec is provided, use an empty string */
-    if (format_spec == NULL) {
-        empty = Py_GetConstant(Py_CONSTANT_EMPTY_STR);
-        format_spec = empty;
     }
 
     /* Find the (unbound!) __format__ method */
-    meth = _PyObject_LookupSpecial(obj, &_Py_ID(__format__));
+    meth = _PyObject_LookupSpecial(state->obj, &_Py_ID(__format__));
     if (meth == NULL) {
         PyThreadState *tstate = _PyThreadState_GET();
         if (!_PyErr_Occurred(tstate)) {
             _PyErr_Format(tstate, PyExc_TypeError,
                           "Type %.100s doesn't define __format__",
-                          Py_TYPE(obj)->tp_name);
+                          Py_TYPE(state->obj)->tp_name);
         }
         goto done;
     }
 
+    /* If no format_spec is provided, use an empty string */
+    PyObject *format_spec;
+    if (state->format_spec == NULL) {
+        empty = Py_GetConstant(Py_CONSTANT_EMPTY_STR);
+        format_spec = empty;
+    } else {
+        format_spec = state->format_spec;
+    }
+
     /* And call it. */
-    result = PyObject_CallOneArg(meth, format_spec);
+    result = PyObject_CallOneArg_Inlineable(meth, format_spec, inlined);
     Py_DECREF(meth);
+    Py_XDECREF(empty);
+    RETURNACTION_CHECKINLINED(1)
 
     if (result && !PyUnicode_Check(result)) {
         PyErr_Format(PyExc_TypeError,
@@ -1040,9 +1061,27 @@ PyObject_Format(PyObject *obj, PyObject *format_spec)
     }
 
 done:
-    Py_XDECREF(empty);
     return result;
 }
+
+PyObject *
+PyObject_Format_Inlineable(PyObject *obj, PyObject *format_spec, struct _PyInterpreterFrame **inlined)
+{
+    PyObject_Format_Inlineable_State state = {
+        .base.step = 0,
+        .obj = obj,
+        .format_spec = format_spec,
+    };
+    return PyObject_Format_Inlineable_Step(&state, NULL, inlined);
+}
+
+PyObject *
+PyObject_Format(PyObject *obj, PyObject *format_spec)
+{
+    return PyObject_Format_Inlineable(obj, format_spec, NULL);
+}
+
+
 /* Operations on numbers */
 
 int
