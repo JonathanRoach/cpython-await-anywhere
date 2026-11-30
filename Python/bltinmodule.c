@@ -701,6 +701,7 @@ PyTypeObject PyFilter_Type = {
 
 /*[clinic input]
 @c_stack_frugal
+@c_inlineable
 format as builtin_format
 
     value: object
@@ -718,10 +719,11 @@ See also help('SPECIALMETHODS').
 [clinic start generated code]*/
 
 static PyObject *
-builtin_format_impl(PyObject *module, PyObject *value, PyObject *format_spec)
-/*[clinic end generated code: output=2f40bdfa4954b077 input=0e58f4e5f2a79e14]*/
+builtin_format_impl(PyObject *module, PyObject *value, PyObject *format_spec,
+                    struct _PyInterpreterFrame **inlined)
+/*[clinic end generated code: output=136355eb437c976d input=3fc17f15d1c33eca]*/
 {
-    return PyObject_Format(value, format_spec);
+    return PyObject_Format_Inlineable(value, format_spec, inlined);
 }
 
 /*[clinic input]

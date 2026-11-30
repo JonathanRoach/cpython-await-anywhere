@@ -210,10 +210,12 @@ PyDoc_STRVAR(builtin_format__doc__,
 "See also help(\'SPECIALMETHODS\').");
 
 static PyObject *
-builtin_format_impl(PyObject *module, PyObject *value, PyObject *format_spec);
+builtin_format_impl(PyObject *module, PyObject *value, PyObject *format_spec,
+                    struct _PyInterpreterFrame **inlined);
 
 static PyObject *
-builtin_format(PyObject *module, PyObject *const *args, Py_ssize_t nargs)
+builtin_format_Inlineable(PyObject *module, PyObject *const *args, Py_ssize_t nargs,
+           struct _PyInterpreterFrame **inlined)
 {
     PyObject *return_value = NULL;
     PyObject *value;
@@ -232,15 +234,20 @@ builtin_format(PyObject *module, PyObject *const *args, Py_ssize_t nargs)
     }
     format_spec = args[1];
 skip_optional:
-    return_value = builtin_format_impl(module, value, format_spec);
+    return_value = builtin_format_impl(module, value, format_spec, inlined);
 
 exit:
     return return_value;
 }
 
-static struct {char name[];} builtin_format_MethodName = {.name = "format",};
+static PyObject *
+builtin_format(PyObject *module, PyObject *const *args, Py_ssize_t nargs){
+    return builtin_format_Inlineable(module, args, nargs, NULL);
+}
+
+static struct {void *func_inlineable; char name[];} builtin_format_MethodName = {.func_inlineable = builtin_format_Inlineable, .name = "format",};
 #define BUILTIN_FORMAT_METHODDEF    \
-    {builtin_format_MethodName.name, _PyCFunction_CAST(builtin_format), METH_FASTCALL|METH_C_STACK_FRUGAL, builtin_format__doc__},
+    {builtin_format_MethodName.name, _PyCFunction_CAST(builtin_format), METH_FASTCALL|METH_C_STACK_FRUGAL|METH_C_INLINEABLE, builtin_format__doc__},
 
 PyDoc_STRVAR(builtin_chr__doc__,
 "chr($module, i, /)\n"
@@ -1329,4 +1336,4 @@ exit:
 static struct {char name[];} builtin_issubclass_MethodName = {.name = "issubclass",};
 #define BUILTIN_ISSUBCLASS_METHODDEF    \
     {builtin_issubclass_MethodName.name, _PyCFunction_CAST(builtin_issubclass), METH_FASTCALL|METH_C_STACK_FRUGAL, builtin_issubclass__doc__},
-/*[clinic end generated code: output=01b9ec5ef88aed94 input=a9049054013a1b77]*/
+/*[clinic end generated code: output=e57e35d6ff10bcd8 input=a9049054013a1b77]*/
