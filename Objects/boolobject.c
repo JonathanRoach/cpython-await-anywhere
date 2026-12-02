@@ -73,7 +73,7 @@ RETURNACTION_STEPDEFINITION(bool_vectorcall_inlineable, 1)
 
     assert(PyType_Check(state->type));
     if (nargs) {
-        ok = _PyObject_IsTrue_Inlineable(state->args[0], inlined);
+        ok = PyObject_IsTrue_Inlineable(state->args[0], inlined);
         RETURNACTION_CHECKINLINED(1, ok = (long)(Py_ssize_t)result;);
         if (ok < 0) {
             return NULL;

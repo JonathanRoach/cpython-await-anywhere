@@ -1103,59 +1103,120 @@ static const char * const opstrings[] = {"<", "<=", "==", "!=", ">", ">="};
 
 /* Perform a rich comparison, raising TypeError when the requested comparison
    operator is not supported. */
-static PyObject *
-do_richcompare(PyThreadState *tstate, PyObject *v, PyObject *w, int op)
-{
-    richcmpfunc f;
-    PyObject *res;
-    int checked_reverse_op = 0;
+RETURNACTION_STDCLASSDECLARATION(do_richcompare)
 
-    if (!Py_IS_TYPE(v, Py_TYPE(w)) &&
-        PyType_IsSubtype(Py_TYPE(w), Py_TYPE(v)) &&
-        (f = Py_TYPE(w)->tp_richcompare) != NULL) {
-        checked_reverse_op = 1;
-        res = PyType_Call_tp_richcompare(Py_TYPE(w), w, v, _Py_SwappedOp[op]);
-        if (res != Py_NotImplemented)
-            return res;
-        Py_DECREF(res);
+struct do_richcompare_State {
+    ReturnAction_State base;
+    PyObject *v;
+    PyObject *w;
+    int op;
+    int to_bool;
+    int checked_reverse_op;
+};
+
+static void do_richcompare_WrappedInit(do_richcompare_State *wrapped, do_richcompare_State *state){
+    ReturnAction_BaseWrappedInit(&wrapped->base, &state->base);
+    wrapped->v = Py_NewRef(state->v);
+    wrapped->w = Py_NewRef(state->w);
+    wrapped->op = state->op;
+    wrapped->to_bool = state->to_bool;
+    wrapped->checked_reverse_op = state->checked_reverse_op;
+}
+
+static void do_richcompare_WrappedDtor(do_richcompare_State *wrapped){
+    Py_DECREF(wrapped->v);
+    Py_DECREF(wrapped->w);
+}
+
+RETURNACTION_STEPDEFINITION(do_richcompare, 4)
+    richcmpfunc f;
+
+    if (!Py_IS_TYPE(state->v, Py_TYPE(state->w)) &&
+        PyType_IsSubtype(Py_TYPE(state->w), Py_TYPE(state->v)) &&
+        (f = Py_TYPE(state->w)->tp_richcompare) != NULL) {
+        state->checked_reverse_op = 1;
+        result = PyType_Call_tp_richcompare_Inlineable(Py_TYPE(state->w), state->w, state->v, _Py_SwappedOp[state->op], inlined);
+        RETURNACTION_CHECKINLINED(1)
+        if (result != Py_NotImplemented) {
+            if (state->to_bool && result){
+                goto force_bool;
+            }
+            return result;
+        }
+        Py_DECREF(result);
     }
-    if ((f = Py_TYPE(v)->tp_richcompare) != NULL) {
-        res = PyType_Call_tp_richcompare(Py_TYPE(v), v, w, op);
-        if (res != Py_NotImplemented)
-            return res;
-        Py_DECREF(res);
+    if ((f = Py_TYPE(state->v)->tp_richcompare) != NULL) {
+        result = PyType_Call_tp_richcompare_Inlineable(Py_TYPE(state->v), state->v, state->w, state->op, inlined);
+        RETURNACTION_CHECKINLINED(2)
+        if (result != Py_NotImplemented) {
+            if (state->to_bool && result){
+                goto force_bool;
+            }
+            return result;
+        }
+        Py_DECREF(result);
     }
-    if (!checked_reverse_op && (f = Py_TYPE(w)->tp_richcompare) != NULL) {
-        res = PyType_Call_tp_richcompare(Py_TYPE(w), w, v, _Py_SwappedOp[op]);
-        if (res != Py_NotImplemented)
-            return res;
-        Py_DECREF(res);
+    if (!state->checked_reverse_op && (f = Py_TYPE(state->w)->tp_richcompare) != NULL) {
+        result = PyType_Call_tp_richcompare_Inlineable(Py_TYPE(state->w), state->w, state->v, _Py_SwappedOp[state->op], inlined);
+        RETURNACTION_CHECKINLINED(3)
+        if (result != Py_NotImplemented) {
+            if (state->to_bool && result){
+                goto force_bool;
+            }
+            return result;
+        }
+        Py_DECREF(result);
     }
     /* If neither object implements it, provide a sensible default
        for == and !=, but raise an exception for ordering. */
-    switch (op) {
+    switch (state->op) {
     case Py_EQ:
-        res = (v == w) ? Py_True : Py_False;
+        result = (state->v == state->w) ? Py_True : Py_False;
         break;
     case Py_NE:
-        res = (v != w) ? Py_True : Py_False;
+        result = (state->v != state->w) ? Py_True : Py_False;
         break;
     default:
-        _PyErr_Format(tstate, PyExc_TypeError,
+        _PyErr_Format(_PyThreadState_GET(), PyExc_TypeError,
                       "'%s' not supported between instances of '%.100s' and '%.100s'",
-                      opstrings[op],
-                      Py_TYPE(v)->tp_name,
-                      Py_TYPE(w)->tp_name);
+                      opstrings[state->op],
+                      Py_TYPE(state->v)->tp_name,
+                      Py_TYPE(state->w)->tp_name);
         return NULL;
     }
-    return Py_NewRef(res);
+    return Py_NewRef(result);
+force_bool:;
+    int res_bool = PyObject_IsTrue_Inlineable(result, inlined);
+    Py_DECREF(result);
+    RETURNACTION_CHECKINLINED(4, res_bool = (int)(Py_ssize_t)result;)
+    if (res_bool < 0){
+        return NULL;
+    }
+    result = res_bool ? Py_True : Py_False;
+    return Py_NewRef(result);
+}
+
+static PyObject *
+do_richcompare(PyThreadState *tstate, PyObject *v, PyObject *w, int op, int to_bool,
+                   struct _PyInterpreterFrame **inlined)
+{
+    do_richcompare_State state = {
+        .base.step = 0,
+        .v = v,
+        .w = w,
+        .op = op,
+        .to_bool = to_bool,
+        .checked_reverse_op = 0,
+    };
+    return do_richcompare_Step(&state, NULL, inlined);
 }
 
 /* Perform a rich comparison with object result.  This wraps do_richcompare()
    with a check for NULL arguments and a recursion check. */
 
 PyObject *
-PyObject_RichCompare(PyObject *v, PyObject *w, int op)
+PyObject_RichCompare_Inlineable(PyObject *v, PyObject *w, int op, int to_bool,
+                   struct _PyInterpreterFrame **inlined)
 {
     PyThreadState *tstate = _PyThreadState_GET();
 
@@ -1169,10 +1230,16 @@ PyObject_RichCompare(PyObject *v, PyObject *w, int op)
     if (_Py_EnterRecursiveCallTstate(tstate, " in comparison")) {
         return NULL;
     }
-    PyObject *res = do_richcompare(tstate, v, w, op);
+    PyObject *res = do_richcompare(tstate, v, w, op, to_bool, inlined);
     _Py_LeaveRecursiveCallTstate(tstate);
     return res;
 }
+
+PyObject *
+PyObject_RichCompare(PyObject *v, PyObject *w, int op) {
+    return PyObject_RichCompare_Inlineable(v, w, op, false, NULL);
+}
+
 
 /* Perform a rich comparison with integer result.  This wraps
    PyObject_RichCompare(), returning -1 for error, 0 for false, 1 for true. */
@@ -1639,14 +1706,6 @@ RETURNACTION_STEPDEFINITION(PyObject_SetAttr_Inlineable, 2)
             assert((inlined && frame != *inlined) || !err == !_PyThreadState_GET()->current_exception);
         }
         RETURNACTION_CHECKINLINED(1, err = (int)(Py_ssize_t)result;)
-        if (inlined && Py_TYPE(state->v)->tp_setattro == PyObject_GenericSetAttr){
-            assert(!err == !_PyThreadState_GET()->current_exception);
-        } else {
-            if (!err != !_PyThreadState_GET()->current_exception){
-                printf("%s\n", Py_TYPE(state->v)->tp_name);
-                assert(!err == !_PyThreadState_GET()->current_exception);
-            }
-        }
         Py_DECREF(state->name);
         return err ? NULL : Py_None;
     }
@@ -2358,23 +2417,23 @@ PyObject_GenericSetDict(PyObject *obj, PyObject *value, void *context)
     return _PyObject_SetDict(obj, value);
 }
 
-RETURNACTION_STDCLASSDECLARATION_R(int, _PyObject_IsTrue_Inlineable)
+RETURNACTION_STDCLASSDECLARATION_R(int, PyObject_IsTrue_Inlineable)
 
-struct _PyObject_IsTrue_Inlineable_State {
+struct PyObject_IsTrue_Inlineable_State {
     ReturnAction_State base;
     PyObject *v;
 };
 
-static void _PyObject_IsTrue_Inlineable_WrappedInit(_PyObject_IsTrue_Inlineable_State *wrapped, _PyObject_IsTrue_Inlineable_State *state){
+static void PyObject_IsTrue_Inlineable_WrappedInit(PyObject_IsTrue_Inlineable_State *wrapped, PyObject_IsTrue_Inlineable_State *state){
     ReturnAction_BaseWrappedInit(&wrapped->base, &state->base);
     wrapped->v = Py_NewRef(state->v);
 }
 
-static void _PyObject_IsTrue_Inlineable_WrappedDtor(_PyObject_IsTrue_Inlineable_State *wrapped){
+static void PyObject_IsTrue_Inlineable_WrappedDtor(PyObject_IsTrue_Inlineable_State *wrapped){
     Py_DECREF(wrapped->v);
 }
 
-RETURNACTION_STEPDEFINITION_R(int, _PyObject_IsTrue_Inlineable, 1)
+RETURNACTION_STEPDEFINITION_R(int, PyObject_IsTrue_Inlineable, 3)
 
     Py_ssize_t res;
     if (state->v == Py_True)
@@ -2386,18 +2445,25 @@ RETURNACTION_STEPDEFINITION_R(int, _PyObject_IsTrue_Inlineable, 1)
 
     PyTypeObject *tp = Py_TYPE(state->v);
     if (tp->tp_as_number != NULL &&
-             tp->tp_as_number->nb_bool != NULL)
+             tp->tp_as_number->nb_bool != NULL) {
         res = PyType_Call_nb_bool_Inlineable(tp, state->v, inlined);
-    else if (tp->tp_as_mapping != NULL &&
-             tp->tp_as_mapping->mp_length != NULL)
+        // Carefully widen the int from nb_bool to Py_ssize_t via a void *.
+        // As we're going via a void * we can get (int)-1 (ie 0xffffffff)
+        // becomes (void *)0x00000000ffffffff
+        // which becomes (Py_ssize_t)0x00000000ffffffff
+        // ...and that is not -1
+        // Which is why we need the (int)(Py_ssize_t) to get a signed widening cast
+        RETURNACTION_CHECKINLINED_R(int, 1, res = (int)(Py_ssize_t)result;);
+    } else if (tp->tp_as_mapping != NULL &&
+             tp->tp_as_mapping->mp_length != NULL) {
         res = PyType_Call_mp_length_Inlineable(tp, state->v, inlined);
-    else if (tp->tp_as_sequence != NULL &&
-             tp->tp_as_sequence->sq_length != NULL)
+        RETURNACTION_CHECKINLINED_R(int, 2, res = (Py_ssize_t)result;);
+    } else if (tp->tp_as_sequence != NULL &&
+             tp->tp_as_sequence->sq_length != NULL) {
         res = PyType_Call_sq_length_Inlineable(tp, state->v, inlined);
-    else
+        RETURNACTION_CHECKINLINED_R(int, 3, res = (Py_ssize_t)result;);
+    } else
         return 1;
-
-    RETURNACTION_CHECKINLINED_R(int, 1, res = (Py_ssize_t)result;);
 
     /* if it is negative, it should be either -1 or -2 */
     return (res > 0) ? 1 : Py_SAFE_DOWNCAST(res, Py_ssize_t, int);
@@ -2407,13 +2473,13 @@ RETURNACTION_STEPDEFINITION_R(int, _PyObject_IsTrue_Inlineable, 1)
    Return -1 if an error occurred */
 
 int
-_PyObject_IsTrue_Inlineable(PyObject *v, struct _PyInterpreterFrame **inlined)
+PyObject_IsTrue_Inlineable(PyObject *v, struct _PyInterpreterFrame **inlined)
 {
-    _PyObject_IsTrue_Inlineable_State state = {
+    PyObject_IsTrue_Inlineable_State state = {
         .base.step = 0,
         .v = v,
     };
-    return _PyObject_IsTrue_Inlineable_Step(&state, NULL, inlined);
+    return PyObject_IsTrue_Inlineable_Step(&state, NULL, inlined);
 }
 
 /* Test a value used as condition, e.g., in a while or if statement.
@@ -2421,7 +2487,7 @@ _PyObject_IsTrue_Inlineable(PyObject *v, struct _PyInterpreterFrame **inlined)
 
 int
 PyObject_IsTrue(PyObject *v){
-    return _PyObject_IsTrue_Inlineable(v, NULL);
+    return PyObject_IsTrue_Inlineable(v, NULL);
 }
 
 /* equivalent of 'not v'

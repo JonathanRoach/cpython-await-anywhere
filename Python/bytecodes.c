@@ -2907,18 +2907,17 @@ dummy_func(
             PyObject *right_o = PyStackRef_AsPyObjectBorrow(right);
 
             assert((oparg >> 5) <= Py_GE);
-            PyObject *res_o = PyObject_RichCompare(left_o, right_o, oparg >> 5);
+            _PyInterpreterFrame *inlined = frame;
+            PyObject *res_o = PyObject_RichCompare_Inlineable(left_o, right_o, oparg >> 5, oparg & 16, tstate->interp->eval_frame ? NULL : &inlined);
+            if ( inlined != frame ){
+                // Manipulate stack directly because we exit with DISPATCH_INLINED().
+                DECREF_INPUTS();
+                frame->return_offset = INSTRUCTION_SIZE;
+                DISPATCH_INLINED(inlined);
+            }
             DECREF_INPUTS();
             ERROR_IF(res_o == NULL);
-            if (oparg & 16) {
-                int res_bool = PyObject_IsTrue(res_o);
-                Py_DECREF(res_o);
-                ERROR_IF(res_bool < 0);
-                res = res_bool ? PyStackRef_True : PyStackRef_False;
-            }
-            else {
-                res = PyStackRef_FromPyObjectSteal(res_o);
-            }
+            res = PyStackRef_FromPyObjectSteal(res_o);
         }
 
         macro(COMPARE_OP) = _SPECIALIZE_COMPARE_OP + _COMPARE_OP;

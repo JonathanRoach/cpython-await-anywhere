@@ -60,13 +60,14 @@ ReturnAction_BaseWrappedInit(ReturnAction_State *wrapped, ReturnAction_State *st
 }
 
 struct ReturnAction_Class {
+    char const *name;
     ReturnAction_WrappedInit *init;
     ReturnAction_WrappedDtor *dtor;
     ReturnAction_Step *step;
     size_t size;
 };
 
-#define RETURNACTION_SETSTEP(N) (state->base.step = (state->base.step & ~ReturnAction_State_Flags) | (N))
+#define RETURNACTION_SETSTEP(N) (state->base.step = (state->base.step & ReturnAction_State_Flags) | (N))
 
 #define RETURNACTION_STDCLASSDECLARATION_R(TP, NAME) \
 typedef struct NAME##_State NAME##_State; \
@@ -114,6 +115,7 @@ l##N:; \
 
 #define RETURNACTION_STEPPREAMBLE(NAME, STEPNAME, N) \
     static ReturnAction_Class MyReturnAction_Class = { \
+        .name = #NAME, \
         .size = sizeof(NAME##_State), \
         .init = (ReturnAction_WrappedInit *)&NAME##_WrappedInit, \
         .dtor = (ReturnAction_WrappedDtor *)&NAME##_WrappedDtor, \

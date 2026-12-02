@@ -103,6 +103,17 @@ _PyFrame_ClearLocals(_PyInterpreterFrame *frame)
     Py_CLEAR(frame->f_locals);
 }
 
+#ifndef NDEBUG
+ #define TRACE_RETURN_ACTION_DETAIL 0
+#else
+ #define TRACE_RETURN_ACTION_DETAIL 0
+#endif
+
+#if TRACE_RETURN_ACTION_DETAIL > 0
+ #define TRA_printf printf
+#else
+ #define TRA_printf(...)
+#endif
 void _PyReturnAction_Delete(ReturnAction_StateWrapper *wrapper)
 {
     ReturnAction_StateWrapper *nextwrapper;
@@ -125,6 +136,7 @@ void _PyFrame_AddReturnActionWrapper(struct _PyInterpreterFrame *frame, ReturnAc
 void _PyFrame_AddReturnAction(struct _PyInterpreterFrame *frame, ReturnAction_State *state, ReturnAction_Class *class)
 {
     ReturnAction_StateWrapper *wrapper;
+    TRA_printf("Add action  %s:%d (%s)\n", class->name, state->step & ~ReturnAction_State_Flags, (state->step & ReturnAction_State_Wrapped) ? "reused" : "new");
     if ((state->step & ReturnAction_State_Wrapped) == 0){
         // wrap it first
         wrapper = PyObject_Malloc(sizeof(ReturnAction_StateWrapper) - sizeof(ReturnAction_State) + class->size);
@@ -146,7 +158,11 @@ PyObject *_PyReturnAction_AdaptExit(ReturnAction_StateWrapper *this, PyObject *r
     Py_XINCREF(res);
     ReturnAction_StateWrapper *next = this->next;
     this->wrapped.step &= ~ReturnAction_State_ReUsed;
+    int n = this->wrapped.step & ~ReturnAction_State_Flags;
+    (void)n;
+    TRA_printf("Step %s:%d...\n", this->class->name, n);
     PyObject *nextres = this->class->step(&this->wrapped, res, inlined);
+    TRA_printf("...step %s:%d->%d %p %p\n", this->class->name, n, this->wrapped.step & ~ReturnAction_State_Flags, nextres, PyErr_Occurred());
     if ((this->wrapped.step & ReturnAction_State_ReUsed) == 0){
         this->next = NULL;
         _PyReturnAction_Delete(this);
@@ -154,7 +170,9 @@ PyObject *_PyReturnAction_AdaptExit(ReturnAction_StateWrapper *this, PyObject *r
 
     if (*inlined != frame){
         // new, inlined function - queue remainder of returnaction after the new inlined function
+        TRA_printf("...inlined\n");
         if (next){
+            TRA_printf("...appending %s:%d...\n", next->class->name, next->wrapped.step & ~ReturnAction_State_Flags);
             _PyFrame_AddReturnActionWrapper(*inlined, next);
         }
         return nextres;
@@ -166,7 +184,11 @@ PyObject *_PyReturnAction_AdaptExit(ReturnAction_StateWrapper *this, PyObject *r
         res = nextres;
         next = this->next;
         this->wrapped.step &= ~ReturnAction_State_ReUsed;
+        n = this->wrapped.step & ~ReturnAction_State_Flags;
+        (void)n;
+        TRA_printf("Step %s:%d...\n", this->class->name, n);
         nextres = this->class->step(&this->wrapped, res, inlined);
+        TRA_printf("...step %s:%d->%d %p %p\n", this->class->name, n, this->wrapped.step & ~ReturnAction_State_Flags, nextres, PyErr_Occurred());
         if ((this->wrapped.step & ReturnAction_State_ReUsed) == 0){
             this->next = NULL;
             _PyReturnAction_Delete(this);
@@ -174,7 +196,9 @@ PyObject *_PyReturnAction_AdaptExit(ReturnAction_StateWrapper *this, PyObject *r
 
         if (*inlined != frame){
             // new, inlined function - queue remainder of returnaction after the new inlined function
+            TRA_printf("...inlined\n");
             if (next){
+                TRA_printf("...appending %s:%d...\n", next->class->name, next->wrapped.step & ~ReturnAction_State_Flags);
                 _PyFrame_AddReturnActionWrapper(*inlined, next);
             }
             return nextres;

@@ -11179,17 +11179,50 @@ static PyObject *name_op[] = {
     &_Py_ID(__ge__),
 };
 
-static PyObject *
-slot_tp_richcompare(PyObject *self, PyObject *other, int op)
-{
-    PyObject *res = _PyObject_MaybeCallSpecialOneArg(self, name_op[op], other, NULL);
-    if (res == NULL) {
+RETURNACTION_STDCLASSDECLARATION(slot_tp_richcompare_Inlineable)
+
+struct slot_tp_richcompare_Inlineable_State {
+    ReturnAction_State base;
+    PyObject *self;
+    PyObject *other;
+    int op;
+};
+
+static void slot_tp_richcompare_Inlineable_WrappedInit(slot_tp_richcompare_Inlineable_State *wrapped, slot_tp_richcompare_Inlineable_State *state){
+    ReturnAction_BaseWrappedInit(&wrapped->base, &state->base);
+}
+
+static void slot_tp_richcompare_Inlineable_WrappedDtor(slot_tp_richcompare_Inlineable_State *wrapped){
+}
+
+RETURNACTION_STEPDEFINITION(slot_tp_richcompare_Inlineable, 1)
+    result = _PyObject_MaybeCallSpecialOneArg(state->self, name_op[state->op], state->other, inlined);
+    RETURNACTION_CHECKINLINED(1)
+    if (result == NULL) {
         if (PyErr_Occurred()) {
             return NULL;
         }
         Py_RETURN_NOTIMPLEMENTED;
     }
-    return res;
+    return result;
+}
+
+static PyObject *
+slot_tp_richcompare_Inlineable(PyObject *self, PyObject *other, int op, struct _PyInterpreterFrame **inlined)
+{
+    slot_tp_richcompare_Inlineable_State state = {
+        .base.step = 0,
+        .self = self,
+        .other = other,
+        .op = op,
+    };
+    return slot_tp_richcompare_Inlineable_Step(&state, NULL, inlined);
+}
+
+static PyObject *
+slot_tp_richcompare(PyObject *self, PyObject *other, int op)
+{
+    return slot_tp_richcompare_Inlineable(self, other, op, NULL);
 }
 
 static int
@@ -11818,17 +11851,17 @@ static pytype_slotdef slotdefs[] = {
            "__setattr__($self, name, value, /)\n--\n\nImplement setattr(self, name, value)."),
     TPISLOT(__delattr__, tp_setattro, _PyType_Slot_tp_setattro, wrap_delattr,
            "__delattr__($self, name, /)\n--\n\nImplement delattr(self, name)."),
-    TPSLOT(__lt__, tp_richcompare, slot_tp_richcompare, richcmp_lt,
+    TPISLOT(__lt__, tp_richcompare, slot_tp_richcompare, richcmp_lt,
            "__lt__($self, value, /)\n--\n\nReturn self<value."),
-    TPSLOT(__le__, tp_richcompare, slot_tp_richcompare, richcmp_le,
+    TPISLOT(__le__, tp_richcompare, slot_tp_richcompare, richcmp_le,
            "__le__($self, value, /)\n--\n\nReturn self<=value."),
-    TPSLOT(__eq__, tp_richcompare, slot_tp_richcompare, richcmp_eq,
+    TPISLOT(__eq__, tp_richcompare, slot_tp_richcompare, richcmp_eq,
            "__eq__($self, value, /)\n--\n\nReturn self==value."),
-    TPSLOT(__ne__, tp_richcompare, slot_tp_richcompare, richcmp_ne,
+    TPISLOT(__ne__, tp_richcompare, slot_tp_richcompare, richcmp_ne,
            "__ne__($self, value, /)\n--\n\nReturn self!=value."),
-    TPSLOT(__gt__, tp_richcompare, slot_tp_richcompare, richcmp_gt,
+    TPISLOT(__gt__, tp_richcompare, slot_tp_richcompare, richcmp_gt,
            "__gt__($self, value, /)\n--\n\nReturn self>value."),
-    TPSLOT(__ge__, tp_richcompare, slot_tp_richcompare, richcmp_ge,
+    TPISLOT(__ge__, tp_richcompare, slot_tp_richcompare, richcmp_ge,
            "__ge__($self, value, /)\n--\n\nReturn self>=value."),
     TPSLOT(__iter__, tp_iter, slot_tp_iter, wrap_unaryfunc,
            "__iter__($self, /)\n--\n\nImplement iter(self)."),
@@ -12059,7 +12092,7 @@ static struct SlotInfos {
     SLOTIINFO(tp,_setattro)
     SLOTINFO(tp,_traverse)
     SLOTINFO(tp,_clear)
-    SLOTINFO(tp,_richcompare)
+    SLOTIINFO(tp,_richcompare)
     SLOTINFO(tp,_iter)
     SLOTINFO(tp,_iternext)
     SLOTIINFO(tp,_descr_get)
@@ -13666,7 +13699,7 @@ PyType_DefineCallTypeFunction2I(R, PyObject *, tp, _getattro, PyObject *, PyObje
 PyType_DefineCallTypeFunction3I(R, int, tp, _setattro, PyObject *, PyObject *, PyObject *)
 PyType_DefineCallTypeFunction3(R, int, tp, _traverse, PyObject *, visitproc, void *)
 PyType_DefineCallTypeFunction1(V, void, tp, _clear, PyObject *)
-PyType_DefineCallTypeFunction3(R, PyObject *, tp, _richcompare, PyObject *, PyObject *, int)
+PyType_DefineCallTypeFunction3I(R, PyObject *, tp, _richcompare, PyObject *, PyObject *, int)
 PyType_DefineCallTypeFunction1(R, PyObject *, tp, _iter, PyObject *)
 PyType_DefineCallTypeFunction1(R, PyObject *, tp, _iternext, PyObject *)
 PyType_DefineCallTypeFunction3I(R, PyObject *, tp, _descr_get, PyObject *, PyObject *, PyObject *)

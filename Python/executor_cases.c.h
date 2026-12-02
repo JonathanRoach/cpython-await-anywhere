@@ -3957,8 +3957,27 @@
             PyObject *left_o = PyStackRef_AsPyObjectBorrow(left);
             PyObject *right_o = PyStackRef_AsPyObjectBorrow(right);
             assert((oparg >> 5) <= Py_GE);
+            _PyInterpreterFrame *inlined = frame;
             _PyFrame_SetStackPointer(frame, stack_pointer);
-            PyObject *res_o = PyObject_RichCompare(left_o, right_o, oparg >> 5);
+            PyObject *res_o = PyObject_RichCompare_Inlineable(left_o, right_o, oparg >> 5, oparg & 16, tstate->interp->eval_frame ? NULL : &inlined);
+            stack_pointer = _PyFrame_GetStackPointer(frame);
+            if ( inlined != frame ){
+                _PyFrame_SetStackPointer(frame, stack_pointer);
+                _PyStackRef tmp = right;
+                right = PyStackRef_NULL;
+                stack_pointer[-1] = right;
+                PyStackRef_CLOSE(tmp);
+                tmp = left;
+                left = PyStackRef_NULL;
+                stack_pointer[-2] = left;
+                PyStackRef_CLOSE(tmp);
+                stack_pointer = _PyFrame_GetStackPointer(frame);
+                stack_pointer += -2;
+                assert(WITHIN_STACK_BOUNDS());
+                frame->return_offset = 2 ;
+                DISPATCH_INLINED(inlined);
+            }
+            _PyFrame_SetStackPointer(frame, stack_pointer);
             _PyStackRef tmp = right;
             right = PyStackRef_NULL;
             stack_pointer[-1] = right;
@@ -3973,19 +3992,7 @@
             if (res_o == NULL) {
                 JUMP_TO_ERROR();
             }
-            if (oparg & 16) {
-                _PyFrame_SetStackPointer(frame, stack_pointer);
-                int res_bool = PyObject_IsTrue(res_o);
-                Py_DECREF(res_o);
-                stack_pointer = _PyFrame_GetStackPointer(frame);
-                if (res_bool < 0) {
-                    JUMP_TO_ERROR();
-                }
-                res = res_bool ? PyStackRef_True : PyStackRef_False;
-            }
-            else {
-                res = PyStackRef_FromPyObjectSteal(res_o);
-            }
+            res = PyStackRef_FromPyObjectSteal(res_o);
             stack_pointer[0] = res;
             stack_pointer += 1;
             assert(WITHIN_STACK_BOUNDS());
