@@ -285,6 +285,29 @@ static void *Do_Call_##fn(void *param);
 static void *Do_Call_##fn(void *_params){ \
     struct Do_Call_Params_##fn *params = (struct Do_Call_Params_##fn *)_params;
 
+#define _PY_ENSURE_COSTACK_FOR_FN8_A(fn, p0_t, p0, p1_t, p1, p2_t, p2, p3_t, p3, p4_t, p4, p5_t, p5, p6_t, p6, p7_t, p7) \
+struct Do_Call_Params_##fn { \
+    p0_t p0; \
+    p1_t p1; \
+    p2_t p2; \
+    p3_t p3; \
+    p4_t p4; \
+    p5_t p5; \
+    p6_t p6; \
+    p7_t p7; \
+}; \
+static void *Do_Call_##fn(void *param);
+#define _PY_ENSURE_COSTACK_FOR_FN8_B(nonmemret, r_t, fn, p0, p1, p2, p3, p4, p5, p6, p7) \
+    struct Do_Call_Params_##fn params = {p0, p1, p2, p3, p4, p5, p6, p7}; \
+    void *res; \
+    if (_PyThreadStack_CallInsideCoroutine(Do_Call_##fn, (void *)&params, &res)) { \
+        return nonmemret; \
+    } \
+    return (r_t)(uintptr_t)res; \
+} \
+static void *Do_Call_##fn(void *_params){ \
+    struct Do_Call_Params_##fn *params = (struct Do_Call_Params_##fn *)_params;
+
 
 
 #define _PY_MAX_STACK_FOR_CALL_IF_3(decl, r_t, fn, p0_t, p0, p1_t, p1, p2_t, p2) \
@@ -518,6 +541,26 @@ struct Do_Call_Params_##fn { \
 static void *Do_Call_##fn(void *param);
 #define _PY_ENSURE_COSTACK_FOR_FN7_B(nonmemret, r_t, fn, p0, p1, p2, p3, p4, p5, p6) \
     struct Do_Call_Params_##fn params = {p0, p1, p2, p3, p4, p5, p6}; \
+    void *res = Do_Call_##fn((void *)&params); \
+    return (r_t)(uintptr_t)res; \
+} \
+static void *Do_Call_##fn(void *_params){ \
+    struct Do_Call_Params_##fn *params = (struct Do_Call_Params_##fn *)_params;
+
+#define _PY_ENSURE_COSTACK_FOR_FN8_A(fn, p0_t, p0, p1_t, p1, p2_t, p2, p3_t, p3, p4_t, p4, p5_t, p5, p6_t, p6, p7_t, p7) \
+struct Do_Call_Params_##fn { \
+    p0_t p0; \
+    p1_t p1; \
+    p2_t p2; \
+    p3_t p3; \
+    p4_t p4; \
+    p5_t p5; \
+    p6_t p6; \
+    p7_t p7; \
+}; \
+static void *Do_Call_##fn(void *param);
+#define _PY_ENSURE_COSTACK_FOR_FN8_B(nonmemret, r_t, fn, p0, p1, p2, p3, p4, p5, p6, p7) \
+    struct Do_Call_Params_##fn params = {p0, p1, p2, p3, p4, p5, p6, p7}; \
     void *res = Do_Call_##fn((void *)&params); \
     return (r_t)(uintptr_t)res; \
 } \

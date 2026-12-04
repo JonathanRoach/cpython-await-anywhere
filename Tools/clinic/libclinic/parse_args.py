@@ -164,7 +164,7 @@ PARSER_PROTOTYPE_FASTCALL_KEYWORDS: Final[str] = libclinic.normalize_snippet("""
 """)
 PARSER_PROTOTYPE_FASTCALL_KEYWORDS_C_INLINEABLE: Final[str] = libclinic.normalize_snippet("""
     static PyObject *
-    {c_basename}_inlineable({self_type}{self_name}, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames,
+    {c_basename}_Inlineable({self_type}{self_name}, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames,
                struct _PyInterpreterFrame **inlined)
 """)
 PARSER_PROTOTYPE_FASTCALL_KEYWORDS_C_INLINEABLE_WRAPPER: Final[str] = libclinic.normalize_snippet("""

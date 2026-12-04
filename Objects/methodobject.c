@@ -51,6 +51,8 @@ static PyObject * cfunction_vectorcall_FASTCALL_Inlineable(
     PyObject *func, PyObject *const *args, size_t nargsf, PyObject *kwnames, struct _PyInterpreterFrame **inlined);
 static PyObject * cfunction_vectorcall_FASTCALL_KEYWORDS(
     PyObject *func, PyObject *const *args, size_t nargsf, PyObject *kwnames);
+static PyObject * cfunction_vectorcall_FASTCALL_KEYWORDS_Inlineable(
+    PyObject *func, PyObject *const *args, size_t nargsf, PyObject *kwnames, struct _PyInterpreterFrame **inlined);
 static PyObject * cfunction_vectorcall_FASTCALL_KEYWORDS_METHOD(
     PyObject *func, PyObject *const *args, size_t nargsf, PyObject *kwnames);
 static PyObject * cfunction_vectorcall_NOARGS(
@@ -102,9 +104,12 @@ PyCMethod_New(PyMethodDef *ml, PyObject *self, PyObject *module, PyTypeObject *c
             vectorcall_inlineable = cfunction_vectorcall_FASTCALL_Inlineable;
             break;
         case METH_FASTCALL | METH_KEYWORDS:
-        case METH_FASTCALL | METH_KEYWORDS | METH_C_INLINEABLE:
             vectorcall = cfunction_vectorcall_FASTCALL_KEYWORDS;
             vectorcall_inlineable = NULL;
+            break;
+        case METH_FASTCALL | METH_KEYWORDS | METH_C_INLINEABLE:
+            vectorcall = cfunction_vectorcall_FASTCALL_KEYWORDS;
+            vectorcall_inlineable = cfunction_vectorcall_FASTCALL_KEYWORDS_Inlineable;
             break;
         case METH_NOARGS:
         case METH_NOARGS | METH_C_INLINEABLE:
@@ -613,6 +618,63 @@ cfunction_vectorcall_FASTCALL_Inlineable(
     }
 #else
     result = dovectorcall_FASTCALL_Inlineable(&params);
+#endif
+    _Py_LeaveRecursiveCallTstate(tstate);
+    return result;
+}
+
+struct docfunction_vectorcall_FASTCALL_KEYWORDS_Inlineable_Params {
+    PyCFunctionFastWithKeywords_Inlineable meth;
+    PyObject *func_obj;
+    PyObject *const *args;
+    Py_ssize_t nargs;
+    PyObject *kwnames;
+    struct _PyInterpreterFrame **inlined;
+};
+
+static inline PyObject *docfunction_vectorcall_FASTCALL_KEYWORDS_Inlineable(
+    struct docfunction_vectorcall_FASTCALL_KEYWORDS_Inlineable_Params *params
+){
+    PyCFunctionObject *func = _PyCFunctionObject_CAST(params->func_obj);
+    PyObject *ret;
+    MeasureCStackUsage(
+        func->m_ml->ml_flags,
+        func->m_ml->ml_name,
+        params->meth(PyCFunction_GET_SELF(params->func_obj), params->args, params->nargs, params->kwnames, params->inlined)
+    );
+    return ret;
+}
+
+static PyObject *
+cfunction_vectorcall_FASTCALL_KEYWORDS_Inlineable(
+    PyObject *func, PyObject *const *args, size_t nargsf, PyObject *kwnames,
+                       struct _PyInterpreterFrame **inlined)
+{
+    PyThreadState *tstate = _PyThreadState_GET();
+    Py_ssize_t nargs = PyVectorcall_NARGS(nargsf);
+    PyCFunctionFastWithKeywords_Inlineable meth = (PyCFunctionFastWithKeywords_Inlineable)
+                                        cfunction_enter_call_Inlineable(tstate, func);
+    if (meth == NULL) {
+        return NULL;
+    }
+    struct docfunction_vectorcall_FASTCALL_KEYWORDS_Inlineable_Params params = {
+        .meth = meth,
+        .func_obj = func,
+        .args = args,
+        .nargs = nargs,
+        .kwnames = kwnames,
+        .inlined = inlined,
+    };
+    PyObject *result;
+#if PY_ASYNC_BY_COROUTINE_C
+    PyCFunctionObject *func_func = _PyCFunctionObject_CAST(func);
+    if (func_func->m_ml->ml_flags & METH_C_STACK_FRUGAL
+        || _Py_Coroutine_CallWithMaxStack((Coroutine_Start)docfunction_vectorcall_FASTCALL_KEYWORDS_Inlineable, &params, (void **)&result)
+    ){
+        result = docfunction_vectorcall_FASTCALL_KEYWORDS_Inlineable(&params);
+    }
+#else
+    result = docfunction_vectorcall_FASTCALL_KEYWORDS_Inlineable(&params);
 #endif
     _Py_LeaveRecursiveCallTstate(tstate);
     return result;

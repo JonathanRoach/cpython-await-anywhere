@@ -27,6 +27,9 @@ typedef PyObject *(*PyCFunctionWithKeywords_Inlineable)(PyObject *, PyObject *,
 typedef PyObject *(*PyCFunctionFastWithKeywords) (PyObject *,
                                                   PyObject *const *, Py_ssize_t,
                                                   PyObject *);
+typedef PyObject *(*PyCFunctionFastWithKeywords_Inlineable) (PyObject *,
+                                                  PyObject *const *, Py_ssize_t,
+                                                  PyObject *, struct _PyInterpreterFrame **inlined);
 typedef PyObject *(*PyCMethod)(PyObject *, PyTypeObject *, PyObject *const *,
                                Py_ssize_t, PyObject *);
 

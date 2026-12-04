@@ -662,24 +662,11 @@ _PyFunction_Vectorcall_inlineable(PyObject *func, PyObject* const* stack,
     PyThreadState *tstate = _PyThreadState_GET();
     PyFunctionObject *f = (PyFunctionObject *)func;
     EVAL_CALL_STAT_INC(EVAL_CALL_FUNCTION_VECTORCALL);
-    if ( inlined ){
-        int code_flags = ((PyCodeObject*)PyFunction_GET_CODE(f))->co_flags;
-        PyObject *locals = code_flags & CO_OPTIMIZED ? NULL : Py_NewRef(PyFunction_GET_GLOBALS(f));
-        _PyInterpreterFrame *new_frame = _PyEvalFramePushAndInit_Objects(
-            tstate, func, locals,
-            stack, nargs, NULL, *inlined
-        );
-        if (new_frame == NULL) {
-            return NULL;
-        }
-        *inlined = new_frame;
-        return func;
-    }
     if (((PyCodeObject *)f->func_code)->co_flags & CO_OPTIMIZED) {
-        return _PyEval_Vector(tstate, f, NULL, stack, nargs, kwnames);
+        return _PyEval_Vector(tstate, f, NULL, stack, nargs, kwnames, inlined);
     }
     else {
-        return _PyEval_Vector(tstate, f, f->func_globals, stack, nargs, kwnames);
+        return _PyEval_Vector(tstate, f, f->func_globals, stack, nargs, kwnames, inlined);
     }
 }
 
@@ -822,7 +809,8 @@ _PyObject_Call_Prepend(PyThreadState *tstate, PyObject *callable,
 
 static PyObject *
 _PyObject_CallFunctionVa(PyThreadState *tstate, PyObject *callable,
-                         const char *format, va_list va)
+                         const char *format, va_list va,
+                         struct _PyInterpreterFrame **inlined)
 {
     PyObject* small_stack[_PY_FASTCALL_SMALL_STACK];
     const Py_ssize_t small_stack_len = Py_ARRAY_LENGTH(small_stack);
@@ -853,11 +841,11 @@ _PyObject_CallFunctionVa(PyThreadState *tstate, PyObject *callable,
         result = _PyObject_VectorcallTstate(tstate, callable,
                                             _PyTuple_ITEMS(args),
                                             PyTuple_GET_SIZE(args),
-                                            NULL, NULL);
+                                            NULL, inlined);
     }
     else {
         result = _PyObject_VectorcallTstate(tstate, callable,
-                                            stack, nargs, NULL, NULL);
+                                            stack, nargs, NULL, inlined);
     }
 
     for (i = 0; i < nargs; ++i) {
@@ -881,7 +869,7 @@ co_PyObject_CallFunction(void *_params)
 {
     struct PyObject_CallFunction_params *params = (struct PyObject_CallFunction_params *)_params;
     PyThreadState *tstate = _PyThreadState_GET();
-    return _PyObject_CallFunctionVa(tstate, params->callable, params->format, params->va);
+    return _PyObject_CallFunctionVa(tstate, params->callable, params->format, params->va, NULL);
 }
 PyObject *
 PyObject_CallFunction(PyObject *callable, const char *format, ...)
@@ -905,7 +893,7 @@ PyObject_CallFunction(PyObject *callable, const char *format, ...)
     PyThreadState *tstate = _PyThreadState_GET();
 
     va_start(va, format);
-    result = _PyObject_CallFunctionVa(tstate, callable, format, va);
+    result = _PyObject_CallFunctionVa(tstate, callable, format, va, NULL);
     va_end(va);
 
     return result;
@@ -923,7 +911,7 @@ PyEval_CallFunction(PyObject *callable, const char *format, ...)
     PyThreadState *tstate = _PyThreadState_GET();
 
     va_start(va, format);
-    result = _PyObject_CallFunctionVa(tstate, callable, format, va);
+    result = _PyObject_CallFunctionVa(tstate, callable, format, va, NULL);
     va_end(va);
 
     return result;
@@ -940,7 +928,7 @@ _PyObject_CallFunction_SizeT(PyObject *callable, const char *format, ...)
 
     va_list va;
     va_start(va, format);
-    PyObject *result = _PyObject_CallFunctionVa(tstate, callable, format, va);
+    PyObject *result = _PyObject_CallFunctionVa(tstate, callable, format, va, NULL);
     va_end(va);
 
     return result;
@@ -958,7 +946,7 @@ callmethod(PyThreadState *tstate, PyObject* callable, const char *format, va_lis
         return NULL;
     }
 
-    return _PyObject_CallFunctionVa(tstate, callable, format, va);
+    return _PyObject_CallFunctionVa(tstate, callable, format, va, NULL);
 }
 
 #if PY_ASYNC_BY_COROUTINE_C

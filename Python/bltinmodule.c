@@ -204,7 +204,7 @@ builtin___build_class__(PyObject *self, PyObject *const *args, Py_ssize_t nargs,
     }
     PyThreadState *tstate = _PyThreadState_GET();
     EVAL_CALL_STAT_INC(EVAL_CALL_BUILD_CLASS);
-    cell = _PyEval_Vector(tstate, (PyFunctionObject *)func, ns, NULL, 0, NULL);
+    cell = _PyEval_Vector(tstate, (PyFunctionObject *)func, ns, NULL, 0, NULL, NULL);
     if (cell != NULL) {
         if (bases != orig_bases) {
             if (PyMapping_SetItemString(ns, "__orig_bases__", orig_bases) < 0) {
@@ -960,6 +960,7 @@ builtin_divmod_impl(PyObject *module, PyObject *x, PyObject *y)
 
 /*[clinic input]
 @c_stack_frugal
+@c_inlineable
 eval as builtin_eval
 
     source: object
@@ -978,8 +979,8 @@ If only globals is given, locals defaults to it.
 
 static PyObject *
 builtin_eval_impl(PyObject *module, PyObject *source, PyObject *globals,
-                  PyObject *locals)
-/*[clinic end generated code: output=0a0824aa70093116 input=1cf39567002aea3f]*/
+                  PyObject *locals, struct _PyInterpreterFrame **inlined)
+/*[clinic end generated code: output=634dfa15edf0666c input=f27700fbf0702abf]*/
 {
     PyObject *result = NULL, *source_copy;
     const char *str;
@@ -1055,7 +1056,7 @@ builtin_eval_impl(PyObject *module, PyObject *source, PyObject *globals,
         _PyThreadStateImpl *tstate = (_PyThreadStateImpl *)_PyThreadState_GET();
         tstate->suppress_co_const_immortalization++;
 #endif
-        result = PyRun_StringFlags(str, Py_eval_input, globals, locals, &cf);
+        result = PyRun_StringFlags_Inlineable(str, Py_eval_input, globals, locals, &cf, inlined);
 #ifdef Py_GIL_DISABLED
         tstate->suppress_co_const_immortalization--;
 #endif

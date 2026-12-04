@@ -45,7 +45,8 @@
 /* Forward */
 static void flush_io(void);
 static PyObject *run_mod(mod_ty, PyObject *, PyObject *, PyObject *,
-                          PyCompilerFlags *, PyArena *, PyObject*, int);
+                          PyCompilerFlags *, PyArena *, PyObject*, int,
+                        struct _PyInterpreterFrame **inlined);
 static PyObject *run_pyc_file(FILE *, PyObject *, PyObject *,
                               PyCompilerFlags *);
 static int PyRun_InteractiveOneObjectEx(FILE *, PyObject *, PyCompilerFlags *);
@@ -55,7 +56,8 @@ static PyObject* pyrun_file(FILE *fp, PyObject *filename, int start,
 static PyObject *
 _PyRun_StringFlagsWithName(const char *str, PyObject* name, int start,
                            PyObject *globals, PyObject *locals, PyCompilerFlags *flags,
-                           int generate_new_source);
+                           int generate_new_source,
+                           struct _PyInterpreterFrame **inlined);
 
 int
 _PyRun_AnyFileObject(FILE *fp, PyObject *filename, int closeit,
@@ -317,7 +319,7 @@ PyRun_InteractiveOneObjectEx(FILE *fp, PyObject *filename,
     }
     PyObject *main_dict = PyModule_GetDict(main_module);  // borrowed ref
 
-    PyObject *res = run_mod(mod, filename, main_dict, main_dict, flags, arena, interactive_src, 1);
+    PyObject *res = run_mod(mod, filename, main_dict, main_dict, flags, arena, interactive_src, 1, NULL);
     Py_INCREF(interactive_src);
     _PyArena_Free(arena);
     Py_DECREF(main_module);
@@ -588,7 +590,7 @@ _PyRun_SimpleStringFlagsWithName(const char *command, const char* name, PyCompil
             PyErr_Print();
             return (void *)-1;
         }
-        res = _PyRun_StringFlagsWithName(params->command, the_name, Py_file_input, dict, dict, params->flags, 0);
+        res = _PyRun_StringFlagsWithName(params->command, the_name, Py_file_input, dict, dict, params->flags, 0, NULL);
         Py_DECREF(the_name);
     }
     Py_DECREF(main_module);
@@ -1257,17 +1259,20 @@ void PyErr_DisplayException(PyObject *exc)
     PyErr_Display(NULL, exc, NULL);
 }
 
-_PY_ENSURE_COSTACK_FOR_FN7_A(_PyRun_StringFlagsWithName, const char *, str, PyObject*, name, int, start,
+_PY_ENSURE_COSTACK_FOR_FN8_A(_PyRun_StringFlagsWithName, const char *, str, PyObject*, name, int, start,
                            PyObject *, globals, PyObject *, locals, PyCompilerFlags *, flags,
-                           int, generate_new_source)
+                           int, generate_new_source,
+                           struct _PyInterpreterFrame **, inlined)
 static PyObject *
 _PyRun_StringFlagsWithName(const char *str, PyObject* name, int start,
                            PyObject *globals, PyObject *locals, PyCompilerFlags *flags,
-                           int generate_new_source)
+                           int generate_new_source,
+                           struct _PyInterpreterFrame **inlined)
 {
-    _PY_ENSURE_COSTACK_FOR_FN7_B(PyErr_NoMemory(), PyObject *, _PyRun_StringFlagsWithName, str, name, start,
+    _PY_ENSURE_COSTACK_FOR_FN8_B(PyErr_NoMemory(), PyObject *, _PyRun_StringFlagsWithName, str, name, start,
                                globals, locals, flags,
-                               generate_new_source)
+                               generate_new_source,
+                               inlined)
     PyObject *ret = NULL;
     mod_ty mod;
     PyArena *arena;
@@ -1291,19 +1296,30 @@ _PyRun_StringFlagsWithName(const char *str, PyObject* name, int start,
     mod = _PyParser_ASTFromString(params->str, params->name, params->start, params->flags, arena);
 
    if (mod != NULL) {
-        ret = run_mod(mod, params->name, params->globals, params->locals, params->flags, arena, source, params->generate_new_source);
+        ret = run_mod(mod, params->name, params->globals, params->locals, params->flags, arena, source, params->generate_new_source, params->inlined);
     }
     Py_XDECREF(source);
     _PyArena_Free(arena);
     return ret;
 }
 
+PyObject *
+PyRun_StringFlags_Inlineable(
+    const char *str,
+    int start,
+    PyObject *globals,                
+    PyObject *locals,
+    PyCompilerFlags *flags,
+    struct _PyInterpreterFrame **inlined
+) {
+    return _PyRun_StringFlagsWithName(str, NULL, start, globals, locals, flags, 0, inlined);
+}
 
 PyObject *
 PyRun_StringFlags(const char *str, int start, PyObject *globals,
                      PyObject *locals, PyCompilerFlags *flags) {
 
-    return _PyRun_StringFlagsWithName(str, NULL, start, globals, locals, flags, 0);
+    return PyRun_StringFlags_Inlineable(str, start, globals, locals, flags, NULL);
 }
 
 static PyObject *
@@ -1325,7 +1341,7 @@ pyrun_file(FILE *fp, PyObject *filename, int start, PyObject *globals,
 
     PyObject *ret;
     if (mod != NULL) {
-        ret = run_mod(mod, filename, globals, locals, flags, arena, NULL, 0);
+        ret = run_mod(mod, filename, globals, locals, flags, arena, NULL, 0, NULL);
     }
     else {
         ret = NULL;
@@ -1382,8 +1398,13 @@ flush_io(void)
 }
 
 static PyObject *
-run_eval_code_obj(PyThreadState *tstate, PyCodeObject *co, PyObject *globals, PyObject *locals)
-{
+run_eval_code_obj(
+    PyThreadState *tstate,
+    PyCodeObject *co,
+    PyObject *globals,
+    PyObject *locals,
+    struct _PyInterpreterFrame **inlined
+) {
     /* Set globals['__builtins__'] if it doesn't exist */
     if (!globals || !PyDict_Check(globals)) {
         PyErr_SetString(PyExc_SystemError, "globals must be a real dict");
@@ -1401,13 +1422,14 @@ run_eval_code_obj(PyThreadState *tstate, PyCodeObject *co, PyObject *globals, Py
         }
     }
 
-    return PyEval_EvalCode((PyObject*)co, globals, locals);
+    return PyEval_EvalCode_Inlineable((PyObject*)co, globals, locals, inlined);
 }
 
 static PyObject *
 run_mod(mod_ty mod, PyObject *filename, PyObject *globals, PyObject *locals,
             PyCompilerFlags *flags, PyArena *arena, PyObject* interactive_src,
-            int generate_new_source)
+            int generate_new_source,
+            struct _PyInterpreterFrame **inlined)
 {
     PyThreadState *tstate = _PyThreadState_GET();
     PyObject* interactive_filename = filename;
@@ -1472,7 +1494,7 @@ run_mod(mod_ty mod, PyObject *filename, PyObject *globals, PyObject *locals,
         return NULL;
     }
 
-    PyObject *v = run_eval_code_obj(tstate, co, globals, locals);
+    PyObject *v = run_eval_code_obj(tstate, co, globals, locals, inlined);
     Py_DECREF(co);
     return v;
 }
@@ -1510,7 +1532,7 @@ run_pyc_file(FILE *fp, PyObject *globals, PyObject *locals,
     }
     fclose(fp);
     co = (PyCodeObject *)v;
-    v = run_eval_code_obj(tstate, co, globals, locals);
+    v = run_eval_code_obj(tstate, co, globals, locals, NULL);
     if (v && flags)
         flags->cf_flags |= (co->co_flags & PyCF_MASK);
     Py_DECREF(co);

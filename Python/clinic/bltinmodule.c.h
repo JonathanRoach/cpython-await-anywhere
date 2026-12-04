@@ -439,10 +439,11 @@ PyDoc_STRVAR(builtin_eval__doc__,
 
 static PyObject *
 builtin_eval_impl(PyObject *module, PyObject *source, PyObject *globals,
-                  PyObject *locals);
+                  PyObject *locals, struct _PyInterpreterFrame **inlined);
 
 static PyObject *
-builtin_eval(PyObject *module, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)
+builtin_eval_Inlineable(PyObject *module, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames,
+           struct _PyInterpreterFrame **inlined)
 {
     PyObject *return_value = NULL;
     #if defined(Py_BUILD_CORE) && !defined(Py_BUILD_CORE_MODULE)
@@ -495,15 +496,20 @@ builtin_eval(PyObject *module, PyObject *const *args, Py_ssize_t nargs, PyObject
     }
     locals = args[2];
 skip_optional_pos:
-    return_value = builtin_eval_impl(module, source, globals, locals);
+    return_value = builtin_eval_impl(module, source, globals, locals, inlined);
 
 exit:
     return return_value;
 }
 
-static struct {char name[];} builtin_eval_MethodName = {.name = "eval",};
+static PyObject *
+builtin_eval(PyObject *module, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames){
+    return builtin_eval_Inlineable(module, args, nargs, kwnames, NULL);
+}
+
+static struct {void *func_inlineable; char name[];} builtin_eval_MethodName = {.func_inlineable = builtin_eval_Inlineable, .name = "eval",};
 #define BUILTIN_EVAL_METHODDEF    \
-    {builtin_eval_MethodName.name, _PyCFunction_CAST(builtin_eval), METH_FASTCALL|METH_KEYWORDS|METH_C_STACK_FRUGAL, builtin_eval__doc__},
+    {builtin_eval_MethodName.name, _PyCFunction_CAST(builtin_eval), METH_FASTCALL|METH_KEYWORDS|METH_C_STACK_FRUGAL|METH_C_INLINEABLE, builtin_eval__doc__},
 
 PyDoc_STRVAR(builtin_exec__doc__,
 "exec($module, source, /, globals=None, locals=None, *, closure=None)\n"
@@ -1336,4 +1342,4 @@ exit:
 static struct {char name[];} builtin_issubclass_MethodName = {.name = "issubclass",};
 #define BUILTIN_ISSUBCLASS_METHODDEF    \
     {builtin_issubclass_MethodName.name, _PyCFunction_CAST(builtin_issubclass), METH_FASTCALL|METH_C_STACK_FRUGAL, builtin_issubclass__doc__},
-/*[clinic end generated code: output=e57e35d6ff10bcd8 input=a9049054013a1b77]*/
+/*[clinic end generated code: output=2f3bd7f289a21e35 input=a9049054013a1b77]*/

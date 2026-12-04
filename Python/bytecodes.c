@@ -4162,11 +4162,20 @@ dummy_func(
                 DECREF_INPUTS();
                 ERROR_IF(true);
             }
-            PyObject *res_o = PyObject_Vectorcall(
+
+            _PyInterpreterFrame *inlined = frame;
+            PyObject *res_o = PyObject_Vectorcall_Inlineable(
                 callable_o, args_o,
                 total_args | PY_VECTORCALL_ARGUMENTS_OFFSET,
-                NULL);
+                NULL,
+                tstate->interp->eval_frame ? NULL : &inlined);
             STACKREFS_TO_PYOBJECTS_CLEANUP(args_o);
+            if ( inlined != frame ){
+                // Manipulate stack directly because we exit with DISPATCH_INLINED().
+                DECREF_INPUTS();
+                frame->return_offset = INSTRUCTION_SIZE;
+                DISPATCH_INLINED(inlined);
+            }
             assert((res_o != NULL) ^ (_PyErr_Occurred(tstate) != NULL));
             DECREF_INPUTS();
             ERROR_IF(res_o == NULL);
@@ -4962,11 +4971,19 @@ dummy_func(
                 DECREF_INPUTS();
                 ERROR_IF(true);
             }
-            PyObject *res_o = PyObject_Vectorcall(
+            _PyInterpreterFrame *inlined = frame;
+            PyObject *res_o = PyObject_Vectorcall_Inlineable(
                 callable_o, args_o,
                 positional_args | PY_VECTORCALL_ARGUMENTS_OFFSET,
-                kwnames_o);
+                kwnames_o,
+                tstate->interp->eval_frame ? NULL : &inlined);
             STACKREFS_TO_PYOBJECTS_CLEANUP(args_o);
+            if ( inlined != frame ){
+                // Manipulate stack directly because we exit with DISPATCH_INLINED().
+                DECREF_INPUTS();
+                frame->return_offset = INSTRUCTION_SIZE;
+                DISPATCH_INLINED(inlined);
+            }
             if (opcode == INSTRUMENTED_CALL_KW) {
                 PyObject *arg = total_args == 0 ?
                     &_PyInstrumentation_MISSING : PyStackRef_AsPyObjectBorrow(arguments[0]);
@@ -5117,12 +5134,20 @@ dummy_func(
             }
             PyObject *kwnames_o = PyStackRef_AsPyObjectBorrow(kwnames);
             int positional_args = total_args - (int)PyTuple_GET_SIZE(kwnames_o);
-            PyObject *res_o = PyObject_Vectorcall(
+            _PyInterpreterFrame *inlined = frame;
+            PyObject *res_o = PyObject_Vectorcall_Inlineable(
                 callable_o, args_o,
                 positional_args | PY_VECTORCALL_ARGUMENTS_OFFSET,
-                kwnames_o);
+                kwnames_o,
+                tstate->interp->eval_frame ? NULL : &inlined);
             PyStackRef_CLOSE(kwnames);
             STACKREFS_TO_PYOBJECTS_CLEANUP(args_o);
+            if ( inlined != frame ){
+                // Manipulate stack directly because we exit with DISPATCH_INLINED().
+                DECREF_INPUTS();
+                frame->return_offset = INSTRUCTION_SIZE;
+                DISPATCH_INLINED(inlined);
+            }
             assert((res_o != NULL) ^ (_PyErr_Occurred(tstate) != NULL));
             DECREF_INPUTS();
             ERROR_IF(res_o == NULL);

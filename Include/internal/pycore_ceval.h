@@ -147,11 +147,10 @@ _PyEval_EvalFrames(PyThreadState *tstate, _PyInterpreterFrame *framebase, _PyInt
 }
 #endif
 
-extern PyObject*
-_PyEval_Vector(PyThreadState *tstate,
-            PyFunctionObject *func, PyObject *locals,
-            PyObject* const* args, size_t argcount,
-            PyObject *kwnames);
+extern PyObject *_PyEval_Vector(PyThreadState *tstate, PyFunctionObject *func, PyObject *locals,
+    PyObject* const* args, size_t argcount, PyObject *kwnames, struct _PyInterpreterFrame **inlined);
+extern PyObject *PyEval_EvalCode_Inlineable(PyObject *co, PyObject *globals, PyObject *locals,
+    struct _PyInterpreterFrame **inlined);
 
 extern int _PyEval_ThreadsInitialized(void);
 extern void _PyEval_InitGIL(PyThreadState *tstate, int own_gil);

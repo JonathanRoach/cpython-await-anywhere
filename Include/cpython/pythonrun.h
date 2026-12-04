@@ -29,6 +29,9 @@ PyAPI_FUNC(int) PyRun_InteractiveLoopFlags(
 
 PyAPI_FUNC(PyObject *) PyRun_StringFlags(const char *, int, PyObject *,
                                          PyObject *, PyCompilerFlags *);
+PyObject * PyRun_StringFlags_Inlineable(const char *, int, PyObject *,
+                                         PyObject *, PyCompilerFlags *,
+                       struct _PyInterpreterFrame **inlined);
 
 PyAPI_FUNC(PyObject *) PyRun_FileExFlags(
     FILE *fp,

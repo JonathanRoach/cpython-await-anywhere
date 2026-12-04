@@ -798,7 +798,8 @@ fail:
 static int do_raise(PyThreadState *tstate, PyObject *exc, PyObject *cause);
 
 PyObject *
-PyEval_EvalCode(PyObject *co, PyObject *globals, PyObject *locals)
+PyEval_EvalCode_Inlineable(PyObject *co, PyObject *globals, PyObject *locals,
+                       struct _PyInterpreterFrame **inlined)
 {
     PyThreadState *tstate = _PyThreadState_GET();
     if (locals == NULL) {
@@ -824,11 +825,16 @@ PyEval_EvalCode(PyObject *co, PyObject *globals, PyObject *locals)
         return NULL;
     }
     EVAL_CALL_STAT_INC(EVAL_CALL_LEGACY);
-    PyObject *res = _PyEval_Vector(tstate, func, locals, NULL, 0, NULL);
+    PyObject *res = _PyEval_Vector(tstate, func, locals, NULL, 0, NULL, inlined);
     Py_DECREF(func);
     return res;
 }
 
+PyObject *
+PyEval_EvalCode(PyObject *co, PyObject *globals, PyObject *locals)
+{
+    return PyEval_EvalCode_Inlineable(co, globals, locals, NULL);
+}
 
 /* Interpreter main loop */
 
@@ -2129,7 +2135,7 @@ fail:
     return NULL;
 }
 
-/* Consumes references to func, locals and all the args */
+/* Consumes reference to locals */
 _PyInterpreterFrame *
 _PyEvalFramePushAndInit_Objects(PyThreadState *tstate, PyObject *func,
                         PyObject *locals, PyObject *const * args,
@@ -2247,8 +2253,21 @@ PyObject *
 _PyEval_Vector(PyThreadState *tstate, PyFunctionObject *func,
                PyObject *locals,
                PyObject* const* args, size_t argcount,
-               PyObject *kwnames)
+               PyObject *kwnames,
+               struct _PyInterpreterFrame **inlined)
 {
+    if ( inlined ){
+        _PyInterpreterFrame *new_frame = _PyEvalFramePushAndInit_Objects(
+            tstate, (PyObject *)func, Py_XNewRef(locals),
+            args, argcount, kwnames, *inlined
+        );
+        if (new_frame == NULL) {
+            return NULL;
+        }
+        *inlined = new_frame;
+        return (PyObject *)func;
+    }
+
     size_t total_args = argcount;
     if (kwnames) {
         total_args += PyTuple_GET_SIZE(kwnames);
@@ -2353,7 +2372,7 @@ PyEval_EvalCodeEx(PyObject *_co, PyObject *globals, PyObject *locals,
     EVAL_CALL_STAT_INC(EVAL_CALL_LEGACY);
     res = _PyEval_Vector(tstate, func, locals,
                          allargs, argcount,
-                         kwnames);
+                         kwnames, NULL);
 fail:
     Py_XDECREF(func);
     Py_XDECREF(kwnames);
