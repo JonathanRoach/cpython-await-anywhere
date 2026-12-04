@@ -366,6 +366,7 @@ enum {
     _PyFunctionIndex_tp_getattr_inlineable,
     _PyFunctionIndex_tp_setattr_inlineable,
     _PyFunctionIndex_tp_repr_inlineable,
+    _PyFunctionIndex_tp_hash_inlineable,
     _PyFunctionIndex_tp_call_inlineable,
     _PyFunctionIndex_tp_str_inlineable,
     _PyFunctionIndex_tp_getattro_inlineable,
@@ -485,6 +486,7 @@ struct _typeobject {
     getattrfunc_inlineable tp_getattr_inlineable;
     setattrfunc_inlineable tp_setattr_inlineable;
     reprfunc_inlineable tp_repr_inlineable;
+    hashfunc_inlineable tp_hash_inlineable;
     ternaryfunc_inlineable tp_call_inlineable;
     reprfunc_inlineable tp_str_inlineable;
     getattrofunc_inlineable tp_getattro_inlineable;

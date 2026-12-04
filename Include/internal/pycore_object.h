@@ -897,6 +897,7 @@ extern PyObject *PyObject_Repr_Inlineable(PyObject *, struct _PyInterpreterFrame
 PyObject *PyObject_Str_Inlineable(PyObject *, struct _PyInterpreterFrame **inlined);
 PyObject *PyObject_RichCompare_Inlineable(PyObject *, PyObject *, int, int, struct _PyInterpreterFrame **inlined);
 int PyObject_IsTrue_Inlineable(PyObject *v, struct _PyInterpreterFrame **inlined);
+Py_hash_t PyObject_Hash_Inlineable(PyObject *, struct _PyInterpreterFrame **inlined);
 
 void _PyObject_InitInlineValues(PyObject *obj, PyTypeObject *tp);
 extern int _PyObject_StoreInstanceAttribute(PyObject *obj,

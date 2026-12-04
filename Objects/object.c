@@ -1278,11 +1278,11 @@ PyObject_HashNotImplemented(PyObject *v)
 }
 
 Py_hash_t
-PyObject_Hash(PyObject *v)
+PyObject_Hash_Inlineable(PyObject *v, struct _PyInterpreterFrame **inlined)
 {
     PyTypeObject *tp = Py_TYPE(v);
     if (tp->tp_hash != NULL)
-        return (Py_hash_t)PyType_Call_tp_hash(tp, v);
+        return (Py_hash_t)PyType_Call_tp_hash_Inlineable(tp, v, inlined);
     /* To keep to the general practice that inheriting
      * solely from object in C code should work without
      * an explicit call to PyType_Ready, we implicitly call
@@ -1292,10 +1292,16 @@ PyObject_Hash(PyObject *v)
         if (PyType_Ready(tp) < 0)
             return -1;
         if (tp->tp_hash != NULL)
-            return (Py_hash_t)PyType_Call_tp_hash(tp, v);
+            return (Py_hash_t)PyType_Call_tp_hash_Inlineable(tp, v, inlined);
     }
     /* Otherwise, the object can't be hashed */
     return PyObject_HashNotImplemented(v);
+}
+
+Py_hash_t
+PyObject_Hash(PyObject *v)
+{
+    return PyObject_Hash_Inlineable(v, NULL);
 }
 
 PyObject *

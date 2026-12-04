@@ -10915,19 +10915,31 @@ slot_tp_repr(PyObject *self)
 
 SLOT0(slot_tp_str, __str__)
 
-static Py_hash_t
-slot_tp_hash(PyObject *self)
-{
-    PyObject *res;
+RETURNACTION_STDCLASSDECLARATION_R(Py_hash_t, slot_tp_hash_Inlineable)
+
+struct slot_tp_hash_Inlineable_State {
+    ReturnAction_State base;
+    PyObject *self;
+};
+
+static void slot_tp_hash_Inlineable_WrappedInit(slot_tp_hash_Inlineable_State *wrapped, slot_tp_hash_Inlineable_State *state){
+    ReturnAction_BaseWrappedInit(&wrapped->base, &state->base);
+}
+
+static void slot_tp_hash_Inlineable_WrappedDtor(slot_tp_hash_Inlineable_State *wrapped){
+}
+
+RETURNACTION_STEPDEFINITION_R(Py_hash_t, slot_tp_hash_Inlineable, 1)
     int attr_is_none = 0;
-    res  = maybe_call_special_no_args(self, &_Py_ID(__hash__), &attr_is_none, NULL);
-    if (attr_is_none || res == NULL) {
+    result = maybe_call_special_no_args(state->self, &_Py_ID(__hash__), &attr_is_none, inlined);
+    if (attr_is_none || result == NULL) {
         if (PyErr_Occurred()) {
             return -1;
         }
-        return PyObject_HashNotImplemented(self);
+        return PyObject_HashNotImplemented(state->self);
     }
-    if (!PyLong_Check(res)) {
+    RETURNACTION_CHECKINLINED_R(Py_hash_t, 1)
+    if (!PyLong_Check(result)) {
         PyErr_SetString(PyExc_TypeError,
                         "__hash__ method should return an integer");
         return -1;
@@ -10937,19 +10949,35 @@ slot_tp_hash(PyObject *self)
        Py_hash_t.  Therefore our transformation must preserve values that
        already lie within this range, to ensure that if x.__hash__() returns
        hash(y) then hash(x) == hash(y). */
-    Py_ssize_t h = PyLong_AsSsize_t(res);
+    Py_ssize_t h = PyLong_AsSsize_t(result);
     if (h == -1 && PyErr_Occurred()) {
         /* res was not within the range of a Py_hash_t, so we're free to
            use any sufficiently bit-mixing transformation;
            long.__hash__ will do nicely. */
         PyErr_Clear();
-        h = PyLong_Type.tp_hash(res);
+        h = PyLong_Type.tp_hash(result);
     }
     /* -1 is reserved for errors. */
     if (h == -1)
         h = -2;
-    Py_DECREF(res);
+    Py_DECREF(result);
     return h;
+}
+
+static Py_hash_t
+slot_tp_hash_Inlineable(PyObject *self, struct _PyInterpreterFrame **inlined)
+{
+    slot_tp_hash_Inlineable_State state = {
+        .base.step = 0,
+        .self = self,
+    };
+    return slot_tp_hash_Inlineable_Step(&state, NULL, inlined);
+}
+
+static Py_hash_t
+slot_tp_hash(PyObject *self)
+{
+    return slot_tp_hash_Inlineable(self, NULL);
 }
 
 static PyObject *
@@ -11834,7 +11862,7 @@ static pytype_slotdef slotdefs[] = {
     TPSLOT(__delattr__, tp_setattr, NULL, NULL, ""),
     TPISLOT(__repr__, tp_repr, slot_tp_repr, wrap_unaryfunc,
            "__repr__($self, /)\n--\n\nReturn repr(self)."),
-    TPSLOT(__hash__, tp_hash, slot_tp_hash, wrap_hashfunc,
+    TPISLOT(__hash__, tp_hash, slot_tp_hash, wrap_hashfunc,
            "__hash__($self, /)\n--\n\nReturn hash(self)."),
     FLISLOT(__call__, tp_call, slot_tp_call,
            _Py_FUNC_CAST(wrapperfunc, wrap_call),
@@ -12085,7 +12113,7 @@ static struct SlotInfos {
     SLOTIINFO(tp,_getattr)
     SLOTIINFO(tp,_setattr)
     SLOTIINFO(tp,_repr)
-    SLOTINFO(tp,_hash)
+    SLOTIINFO(tp,_hash)
     SLOTIINFO(tp,_call)
     SLOTIINFO(tp,_str)
     SLOTIINFO(tp,_getattro)
@@ -13693,7 +13721,7 @@ PyType_DefineCallTypeFunction1(V, void, tp, _dealloc, PyObject *)
 PyType_DefineCallTypeFunction2I(R, PyObject *, tp, _getattr, PyObject *, char *)
 PyType_DefineCallTypeFunction3I(R, int, tp, _setattr, PyObject *, char *, PyObject *)
 PyType_DefineCallTypeFunction1I(R, PyObject *, tp, _repr, PyObject *)
-PyType_DefineCallTypeFunction1(R, PyObject *, tp, _hash, PyObject *)
+PyType_DefineCallTypeFunction1I(R, PyObject *, tp, _hash, PyObject *)
 PyType_DefineCallTypeFunction1I(R, PyObject *, tp, _str, PyObject *)
 PyType_DefineCallTypeFunction2I(R, PyObject *, tp, _getattro, PyObject *, PyObject *)
 PyType_DefineCallTypeFunction3I(R, int, tp, _setattro, PyObject *, PyObject *, PyObject *)

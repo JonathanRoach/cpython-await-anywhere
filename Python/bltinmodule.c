@@ -1804,8 +1804,33 @@ builtin_delattr_impl(PyObject *module, PyObject *obj, PyObject *name)
 }
 
 
+RETURNACTION_STDCLASSDECLARATION(builtin_hash_Inlineable)
+
+struct builtin_hash_Inlineable_State {
+    ReturnAction_State base;
+    PyObject *obj;
+};
+
+static void builtin_hash_Inlineable_WrappedInit(builtin_hash_Inlineable_State *wrapped, builtin_hash_Inlineable_State *state){
+    ReturnAction_BaseWrappedInit(&wrapped->base, &state->base);
+}
+
+static void builtin_hash_Inlineable_WrappedDtor(builtin_hash_Inlineable_State *wrapped){
+}
+
+RETURNACTION_STEPDEFINITION(builtin_hash_Inlineable, 1)
+    Py_hash_t x;
+
+    x = PyObject_Hash_Inlineable(state->obj, inlined);
+    RETURNACTION_CHECKINLINED(1, x = (Py_hash_t)(Py_ssize_t)result;)
+    if (x == -1)
+        return NULL;
+    return PyLong_FromSsize_t(x);
+}
+
 /*[clinic input]
 @c_stack_frugal
+@c_inlineable
 hash as builtin_hash
 
     obj: object
@@ -1818,15 +1843,15 @@ reverse is not necessarily true.
 [clinic start generated code]*/
 
 static PyObject *
-builtin_hash(PyObject *module, PyObject *obj)
-/*[clinic end generated code: output=237668e9d7688db7 input=89dcfc9cd16a2b76]*/
+builtin_hash_Inlineable(PyObject *module, PyObject *obj,
+                        struct _PyInterpreterFrame **inlined)
+/*[clinic end generated code: output=7091c47c89165f3f input=0a500d8b7747f908]*/
 {
-    Py_hash_t x;
-
-    x = PyObject_Hash(obj);
-    if (x == -1)
-        return NULL;
-    return PyLong_FromSsize_t(x);
+    builtin_hash_Inlineable_State state = {
+        .base.step = 0,
+        .obj = obj,
+    };
+    return builtin_hash_Inlineable_Step(&state, NULL, inlined);
 }
 
 

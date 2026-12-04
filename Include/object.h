@@ -370,6 +370,7 @@ typedef int (*setattrofunc_inlineable)(PyObject *, PyObject *, PyObject *, struc
 typedef PyObject *(*reprfunc)(PyObject *);
 typedef PyObject *(*reprfunc_inlineable)(PyObject *, struct _PyInterpreterFrame **);
 typedef Py_hash_t (*hashfunc)(PyObject *);
+typedef Py_hash_t (*hashfunc_inlineable)(PyObject *, struct _PyInterpreterFrame **);
 typedef PyObject *(*richcmpfunc) (PyObject *, PyObject *, int);
 typedef PyObject *(*richcmpfunc_inlineable) (PyObject *, PyObject *, int, struct _PyInterpreterFrame **);
 typedef PyObject *(*getiterfunc) (PyObject *);
@@ -899,6 +900,7 @@ PyAPI_FUNC(PyObject *) PyType_Call_tp_vectorcall(PyTypeObject *tp, PyObject *cal
 PyAPI_FUNC(PyObject *) PyType_Call_tp_getattr_Inlineable(PyTypeObject *tp, PyObject *callable, char *name, struct _PyInterpreterFrame **);
 PyAPI_FUNC(int) PyType_Call_tp_setattr_Inlineable(PyTypeObject *tp, PyObject *callable, char *name, PyObject *value, struct _PyInterpreterFrame **);
 PyAPI_FUNC(PyObject *) PyType_Call_tp_repr_Inlineable(PyTypeObject *tp, PyObject *, struct _PyInterpreterFrame **);
+PyAPI_FUNC(PyObject *) PyType_Call_tp_hash_Inlineable(PyTypeObject *tp, PyObject *, struct _PyInterpreterFrame **);
 PyAPI_FUNC(PyObject *) PyType_Call_tp_str_Inlineable(PyTypeObject *tp, PyObject *, struct _PyInterpreterFrame **);
 PyAPI_FUNC(PyObject *) PyType_Call_tp_getattro_Inlineable(PyTypeObject *tp, PyObject *callable, PyObject *name, struct _PyInterpreterFrame **);
 PyAPI_FUNC(int) PyType_Call_tp_setattro_Inlineable(PyTypeObject *tp, PyObject *callable, PyObject *name, PyObject *value, struct _PyInterpreterFrame **);

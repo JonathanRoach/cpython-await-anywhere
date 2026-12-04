@@ -769,9 +769,16 @@ PyDoc_STRVAR(builtin_hash__doc__,
 "Two objects that compare equal must also have the same hash value, but the\n"
 "reverse is not necessarily true.");
 
-static struct {char name[];} builtin_hash_MethodName = {.name = "hash",};
+static PyObject *
+builtin_hash_Inlineable(PyObject *module, PyObject *obj, struct _PyInterpreterFrame **inlined);
+static PyObject *
+builtin_hash(PyObject *module, PyObject *obj){
+    return builtin_hash_Inlineable(module, obj, NULL);
+}
+
+static struct {void *func_inlineable; char name[];} builtin_hash_MethodName = {.func_inlineable = builtin_hash_Inlineable, .name = "hash",};
 #define BUILTIN_HASH_METHODDEF    \
-    {builtin_hash_MethodName.name, (PyCFunction)builtin_hash, METH_O|METH_C_STACK_FRUGAL, builtin_hash__doc__},
+    {builtin_hash_MethodName.name, (PyCFunction)builtin_hash, METH_O|METH_C_STACK_FRUGAL|METH_C_INLINEABLE, builtin_hash__doc__},
 
 PyDoc_STRVAR(builtin_hex__doc__,
 "hex($module, number, /)\n"
@@ -1342,4 +1349,4 @@ exit:
 static struct {char name[];} builtin_issubclass_MethodName = {.name = "issubclass",};
 #define BUILTIN_ISSUBCLASS_METHODDEF    \
     {builtin_issubclass_MethodName.name, _PyCFunction_CAST(builtin_issubclass), METH_FASTCALL|METH_C_STACK_FRUGAL, builtin_issubclass__doc__},
-/*[clinic end generated code: output=2f3bd7f289a21e35 input=a9049054013a1b77]*/
+/*[clinic end generated code: output=71d5ac3c3f90c6ad input=a9049054013a1b77]*/
