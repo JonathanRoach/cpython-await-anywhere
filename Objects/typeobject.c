@@ -10932,13 +10932,19 @@ static void slot_tp_hash_Inlineable_WrappedDtor(slot_tp_hash_Inlineable_State *w
 RETURNACTION_STEPDEFINITION_R(Py_hash_t, slot_tp_hash_Inlineable, 1)
     int attr_is_none = 0;
     result = maybe_call_special_no_args(state->self, &_Py_ID(__hash__), &attr_is_none, inlined);
-    if (attr_is_none || result == NULL) {
+    if (attr_is_none) {
         if (PyErr_Occurred()) {
             return -1;
         }
         return PyObject_HashNotImplemented(state->self);
     }
     RETURNACTION_CHECKINLINED_R(Py_hash_t, 1)
+    if (result == NULL) {
+        if (PyErr_Occurred()) {
+            return -1;
+        }
+        return PyObject_HashNotImplemented(state->self);
+    }
     if (!PyLong_Check(result)) {
         PyErr_SetString(PyExc_TypeError,
                         "__hash__ method should return an integer");
