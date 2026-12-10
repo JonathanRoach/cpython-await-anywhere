@@ -5980,13 +5980,13 @@
             PREDICTED_FOR_ITER:;
             _Py_CODEUNIT* const this_instr = next_instr - 2;
             (void)this_instr;
-            _PyStackRef iter;
             _PyStackRef null_or_index;
+            _PyStackRef iter;
             _PyStackRef next;
             // _SPECIALIZE_FOR_ITER
             {
-                null_or_index = stack_pointer[-1];
-                iter = stack_pointer[-2];
+                iter = stack_pointer[-1];
+                null_or_index = stack_pointer[-2];
                 uint16_t counter = read_u16(&this_instr[1].cache);
                 (void)counter;
                 #if ENABLE_SPECIALIZATION_FT
@@ -6059,7 +6059,7 @@
                     next = PyStackRef_FromPyObjectSteal(next_o);
                 }
             }
-            stack_pointer[-1] = null_or_index;
+            stack_pointer[-2] = null_or_index;
             stack_pointer[0] = next;
             stack_pointer += 1;
             assert(WITHIN_STACK_BOUNDS());
@@ -6091,7 +6091,7 @@
             }
             // _FOR_ITER_GEN_FRAME
             {
-                iter = stack_pointer[-2];
+                iter = stack_pointer[-1];
                 gen = (PyGenObject *)PyStackRef_AsPyObjectBorrow(iter);
                 if (Py_TYPE(gen) != &PyGen_Type) {
                     UPDATE_MISS_STATS(FOR_ITER);
@@ -6157,14 +6157,14 @@
             next_instr += 2;
             INSTRUCTION_STATS(FOR_ITER_LIST);
             static_assert(INLINE_CACHE_ENTRIES_FOR_ITER == 1, "incorrect cache size");
-            _PyStackRef iter;
             _PyStackRef null_or_index;
+            _PyStackRef iter;
             _PyStackRef next;
             /* Skip 1 cache entry */
             // _ITER_CHECK_LIST
             {
-                null_or_index = stack_pointer[-1];
-                iter = stack_pointer[-2];
+                iter = stack_pointer[-1];
+                null_or_index = stack_pointer[-2];
                 PyObject *iter_o = PyStackRef_AsPyObjectBorrow(iter);
                 if (Py_TYPE(iter_o) != &PyList_Type) {
                     UPDATE_MISS_STATS(FOR_ITER);
@@ -6191,7 +6191,7 @@
                 if ((size_t)PyStackRef_UntagInt(null_or_index) >= (size_t)PyList_GET_SIZE(list_o)) {
                     null_or_index = PyStackRef_TagInt(-1);
                     JUMPBY(oparg + 1);
-                    stack_pointer[-1] = null_or_index;
+                    stack_pointer[-2] = null_or_index;
                     DISPATCH();
                 }
                 #endif
@@ -6215,7 +6215,7 @@
                 if (result == 0) {
                     null_or_index = PyStackRef_TagInt(-1);
                     JUMPBY(oparg + 1);
-                    stack_pointer[-1] = null_or_index;
+                    stack_pointer[-2] = null_or_index;
                     DISPATCH();
                 }
                 #else
@@ -6223,7 +6223,7 @@
                 #endif
                 null_or_index = PyStackRef_IncrementTaggedIntNoOverflow(null_or_index);
             }
-            stack_pointer[-1] = null_or_index;
+            stack_pointer[-2] = null_or_index;
             stack_pointer[0] = next;
             stack_pointer += 1;
             assert(WITHIN_STACK_BOUNDS());
@@ -6246,7 +6246,7 @@
             /* Skip 1 cache entry */
             // _ITER_CHECK_RANGE
             {
-                iter = stack_pointer[-2];
+                iter = stack_pointer[-1];
                 _PyRangeIterObject *r = (_PyRangeIterObject *)PyStackRef_AsPyObjectBorrow(iter);
                 if (Py_TYPE(r) != &PyRangeIter_Type) {
                     UPDATE_MISS_STATS(FOR_ITER);
@@ -6308,14 +6308,14 @@
             next_instr += 2;
             INSTRUCTION_STATS(FOR_ITER_TUPLE);
             static_assert(INLINE_CACHE_ENTRIES_FOR_ITER == 1, "incorrect cache size");
-            _PyStackRef iter;
             _PyStackRef null_or_index;
+            _PyStackRef iter;
             _PyStackRef next;
             /* Skip 1 cache entry */
             // _ITER_CHECK_TUPLE
             {
-                null_or_index = stack_pointer[-1];
-                iter = stack_pointer[-2];
+                iter = stack_pointer[-1];
+                null_or_index = stack_pointer[-2];
                 PyObject *iter_o = PyStackRef_AsPyObjectBorrow(iter);
                 if (Py_TYPE(iter_o) != &PyTuple_Type) {
                     UPDATE_MISS_STATS(FOR_ITER);
@@ -6333,7 +6333,7 @@
                 if ((size_t)PyStackRef_UntagInt(null_or_index) >= (size_t)PyTuple_GET_SIZE(tuple_o)) {
                     null_or_index = PyStackRef_TagInt(-1);
                     JUMPBY(oparg + 1);
-                    stack_pointer[-1] = null_or_index;
+                    stack_pointer[-2] = null_or_index;
                     DISPATCH();
                 }
             }
@@ -6346,7 +6346,7 @@
                 next = PyStackRef_FromPyObjectNew(PyTuple_GET_ITEM(tuple_o, i));
                 null_or_index = PyStackRef_IncrementTaggedIntNoOverflow(null_or_index);
             }
-            stack_pointer[-1] = null_or_index;
+            stack_pointer[-2] = null_or_index;
             stack_pointer[0] = next;
             stack_pointer += 1;
             assert(WITHIN_STACK_BOUNDS());
@@ -6495,8 +6495,8 @@
             next_instr += 1;
             INSTRUCTION_STATS(GET_ITER);
             _PyStackRef iterable;
-            _PyStackRef iter;
             _PyStackRef index_or_null;
+            _PyStackRef iter;
             iterable = stack_pointer[-1];
             #ifdef Py_STATS
             _PyFrame_SetStackPointer(frame, stack_pointer);
@@ -6525,8 +6525,8 @@
                 index_or_null = PyStackRef_NULL;
                 stack_pointer += 1;
             }
-            stack_pointer[-1] = iter;
-            stack_pointer[0] = index_or_null;
+            stack_pointer[-1] = index_or_null;
+            stack_pointer[0] = iter;
             stack_pointer += 1;
             assert(WITHIN_STACK_BOUNDS());
             DISPATCH();
@@ -7341,7 +7341,7 @@
             _PyStackRef receiver;
             _PyStackRef value;
             value = stack_pointer[-1];
-            receiver = stack_pointer[-3];
+            receiver = stack_pointer[-2];
             if (PyStackRef_GenCheck(receiver)) {
                 _PyFrame_SetStackPointer(frame, stack_pointer);
                 int err = monitor_stop_iteration(tstate, frame, this_instr, PyStackRef_AsPyObjectBorrow(value));
@@ -7402,12 +7402,12 @@
             frame->instr_ptr = next_instr;
             next_instr += 2;
             INSTRUCTION_STATS(INSTRUMENTED_FOR_ITER);
-            _PyStackRef iter;
             _PyStackRef null_or_index;
+            _PyStackRef iter;
             _PyStackRef next;
             /* Skip 1 cache entry */
-            null_or_index = stack_pointer[-1];
-            iter = stack_pointer[-2];
+            iter = stack_pointer[-1];
+            null_or_index = stack_pointer[-2];
             PyObject *iter_o = PyStackRef_AsPyObjectBorrow(iter);
             if (PyStackRef_IsTaggedInt(null_or_index)) {
                 _PyFrame_SetStackPointer(frame, stack_pointer);
@@ -7447,7 +7447,7 @@
                     DISPATCH();
                 }
             }
-            stack_pointer[-1] = null_or_index;
+            stack_pointer[-2] = null_or_index;
             stack_pointer[0] = next;
             stack_pointer += 1;
             assert(WITHIN_STACK_BOUNDS());
@@ -7713,10 +7713,10 @@
             frame->instr_ptr = next_instr;
             next_instr += 1;
             INSTRUCTION_STATS(INSTRUMENTED_POP_ITER);
-            _PyStackRef iter;
             _PyStackRef index_or_null;
-            index_or_null = stack_pointer[-1];
-            iter = stack_pointer[-2];
+            _PyStackRef iter;
+            iter = stack_pointer[-1];
+            index_or_null = stack_pointer[-2];
             (void)index_or_null;
             INSTRUMENTED_JUMP(prev_instr, this_instr+1, PY_MONITORING_EVENT_BRANCH_RIGHT);
             stack_pointer += -2;
@@ -10604,10 +10604,10 @@
             frame->instr_ptr = next_instr;
             next_instr += 1;
             INSTRUCTION_STATS(POP_ITER);
-            _PyStackRef iter;
             _PyStackRef index_or_null;
-            index_or_null = stack_pointer[-1];
-            iter = stack_pointer[-2];
+            _PyStackRef iter;
+            iter = stack_pointer[-1];
+            index_or_null = stack_pointer[-2];
             (void)index_or_null;
             stack_pointer += -2;
             assert(WITHIN_STACK_BOUNDS());

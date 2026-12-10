@@ -11271,32 +11271,72 @@ has_dunder_getitem(PyObject *self)
     return has_dunder_getitem;
 }
 
-static PyObject *
-slot_tp_iter(PyObject *self)
-{
-    int attr_is_none = 0;
-    PyObject *res = maybe_call_special_no_args(self, &_Py_ID(__iter__),
-                                               &attr_is_none, NULL);
-    if (res != NULL) {
-        return res;
+RETURNACTION_STDCLASSDECLARATION(slot_tp_iter_Inlineable)
+
+struct slot_tp_iter_Inlineable_State {
+    ReturnAction_State base;
+    PyObject *self;
+    int attr_is_none;
+};
+
+static void slot_tp_iter_Inlineable_WrappedInit(slot_tp_iter_Inlineable_State *wrapped, slot_tp_iter_Inlineable_State *state){
+    ReturnAction_BaseWrappedInit(&wrapped->base, &state->base);
+    wrapped->self = Py_NewRef(state->self);
+    wrapped->attr_is_none = state->attr_is_none;
+}
+
+static void slot_tp_iter_Inlineable_WrappedDtor(slot_tp_iter_Inlineable_State *wrapped){
+    Py_DECREF(wrapped->self);
+}
+
+RETURNACTION_STEPDEFINITION(slot_tp_iter_Inlineable, 1)
+    result = maybe_call_special_no_args(state->self, &_Py_ID(__iter__),
+                                               &state->attr_is_none, NULL);
+    RETURNACTION_CHECKINLINED(1)
+    if (result != NULL) {
+        return result;
     }
     else if (PyErr_Occurred()) {
         return NULL;
     }
-    else if (attr_is_none || !has_dunder_getitem(self)) {
+    else if (state->attr_is_none || !has_dunder_getitem(state->self)) {
         PyErr_Format(PyExc_TypeError,
             "'%.200s' object is not iterable",
-            Py_TYPE(self)->tp_name);
+            Py_TYPE(state->self)->tp_name);
         return NULL;
     }
-    return PySeqIter_New(self);
+    return PySeqIter_New(state->self);
+}
+
+static PyObject *
+slot_tp_iter_Inlineable(PyObject *self, struct _PyInterpreterFrame **inlined)
+{
+    slot_tp_iter_Inlineable_State state = {
+        .base.step = 0,
+        .self = self,
+        .attr_is_none = 0,
+    };
+    return slot_tp_iter_Inlineable_Step(&state, NULL, inlined);
+}
+
+static PyObject *
+slot_tp_iter(PyObject *self)
+{
+    return slot_tp_iter_Inlineable(self, NULL);
+}
+
+
+static PyObject *
+slot_tp_iternext_Inlineable(PyObject *self, struct _PyInterpreterFrame **inlined)
+{
+    PyObject *stack[1] = {self};
+    return vectorcall_method(&_Py_ID(__next__), stack, 1, inlined);
 }
 
 static PyObject *
 slot_tp_iternext(PyObject *self)
 {
-    PyObject *stack[1] = {self};
-    return vectorcall_method(&_Py_ID(__next__), stack, 1, NULL);
+    return slot_tp_iternext_Inlineable(self, NULL);
 }
 
 PyObject *
@@ -11897,9 +11937,9 @@ static pytype_slotdef slotdefs[] = {
            "__gt__($self, value, /)\n--\n\nReturn self>value."),
     TPISLOT(__ge__, tp_richcompare, slot_tp_richcompare, richcmp_ge,
            "__ge__($self, value, /)\n--\n\nReturn self>=value."),
-    TPSLOT(__iter__, tp_iter, slot_tp_iter, wrap_unaryfunc,
+    TPISLOT(__iter__, tp_iter, slot_tp_iter, wrap_unaryfunc,
            "__iter__($self, /)\n--\n\nImplement iter(self)."),
-    TPSLOT(__next__, tp_iternext, slot_tp_iternext, wrap_next,
+    TPISLOT(__next__, tp_iternext, slot_tp_iternext, wrap_next,
            "__next__($self, /)\n--\n\nImplement next(self)."),
     TPISLOT(__get__, tp_descr_get, _PyType_Slot_tp_descr_get, wrap_descr_get,
            "__get__($self, instance, owner=None, /)\n--\n\nReturn an attribute of instance, which is of type owner."),
@@ -12127,8 +12167,8 @@ static struct SlotInfos {
     SLOTINFO(tp,_traverse)
     SLOTINFO(tp,_clear)
     SLOTIINFO(tp,_richcompare)
-    SLOTINFO(tp,_iter)
-    SLOTINFO(tp,_iternext)
+    SLOTIINFO(tp,_iter)
+    SLOTIINFO(tp,_iternext)
     SLOTIINFO(tp,_descr_get)
     SLOTIINFO(tp,_descr_set)
     SLOTINFO(tp,_init)

@@ -1560,12 +1560,12 @@
         }
 
         case _GET_ITER: {
-            JitOptSymbol *iter;
             JitOptSymbol *index_or_null;
-            iter = sym_new_not_null(ctx);
+            JitOptSymbol *iter;
             index_or_null = sym_new_not_null(ctx);
-            stack_pointer[-1] = iter;
-            stack_pointer[0] = index_or_null;
+            iter = sym_new_not_null(ctx);
+            stack_pointer[-1] = index_or_null;
+            stack_pointer[0] = iter;
             stack_pointer += 1;
             assert(WITHIN_STACK_BOUNDS());
             break;
@@ -1614,7 +1614,7 @@
 
         case _ITER_CHECK_TUPLE: {
             JitOptSymbol *iter;
-            iter = stack_pointer[-2];
+            iter = stack_pointer[-1];
             if (sym_matches_type(iter, &PyTuple_Type)) {
                 REPLACE_OP(this_instr, _NOP, 0, 0);
             }

@@ -374,7 +374,9 @@ typedef Py_hash_t (*hashfunc_inlineable)(PyObject *, struct _PyInterpreterFrame 
 typedef PyObject *(*richcmpfunc) (PyObject *, PyObject *, int);
 typedef PyObject *(*richcmpfunc_inlineable) (PyObject *, PyObject *, int, struct _PyInterpreterFrame **);
 typedef PyObject *(*getiterfunc) (PyObject *);
+typedef PyObject *(*getiterfunc_inlineable) (PyObject *, struct _PyInterpreterFrame **);
 typedef PyObject *(*iternextfunc) (PyObject *);
+typedef PyObject *(*iternextfunc_inlineable) (PyObject *, struct _PyInterpreterFrame **);
 typedef PyObject *(*descrgetfunc) (PyObject *, PyObject *, PyObject *);
 typedef PyObject *(*descrgetfunc_inlineable) (PyObject *, PyObject *, PyObject *, struct _PyInterpreterFrame **);
 typedef int (*descrsetfunc) (PyObject *, PyObject *, PyObject *);

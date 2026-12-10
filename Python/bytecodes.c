@@ -363,13 +363,13 @@ dummy_func(
         }
 
 
-        inst(POP_ITER, (iter, index_or_null -- )) {
+        inst(POP_ITER, (index_or_null, iter -- )) {
             (void)index_or_null;
             DEAD(index_or_null);
             PyStackRef_CLOSE(iter);
         }
 
-        no_save_ip tier1 inst(INSTRUMENTED_END_FOR, (receiver, index_or_null, value -- receiver, index_or_null)) {
+        no_save_ip tier1 inst(INSTRUMENTED_END_FOR, (index_or_null, receiver, value -- index_or_null, receiver)) {
             /* Need to create a fake StopIteration error here,
              * to conform to PEP 380 */
             if (PyStackRef_GenCheck(receiver)) {
@@ -381,7 +381,7 @@ dummy_func(
             PyStackRef_CLOSE(value);
         }
 
-        tier1 inst(INSTRUMENTED_POP_ITER, (iter, index_or_null -- )) {
+        tier1 inst(INSTRUMENTED_POP_ITER, (index_or_null, iter -- )) {
             (void)index_or_null;
             DEAD(index_or_null);
             INSTRUMENTED_JUMP(prev_instr, this_instr+1, PY_MONITORING_EVENT_BRANCH_RIGHT);
@@ -3316,7 +3316,7 @@ dummy_func(
             values_or_none = PyStackRef_FromPyObjectSteal(values_or_none_o);
         }
 
-        inst(GET_ITER, (iterable -- iter, index_or_null)) {
+        inst(GET_ITER, (iterable -- index_or_null, iter)) {
             #ifdef Py_STATS
             _Py_GatherStats_GetIter(iterable);
             #endif
@@ -3380,7 +3380,7 @@ dummy_func(
             FOR_ITER_GEN,
         };
 
-        specializing op(_SPECIALIZE_FOR_ITER, (counter/1, iter, null_or_index -- iter, null_or_index)) {
+        specializing op(_SPECIALIZE_FOR_ITER, (counter/1, null_or_index, iter -- null_or_index, iter)) {
             #if ENABLE_SPECIALIZATION_FT
             if (ADAPTIVE_COUNTER_TRIGGERS(counter)) {
                 next_instr = this_instr;
@@ -3392,7 +3392,7 @@ dummy_func(
             #endif  /* ENABLE_SPECIALIZATION_FT */
         }
 
-        replaced op(_FOR_ITER, (iter, null_or_index -- iter, null_or_index, next)) {
+        replaced op(_FOR_ITER, (null_or_index, iter -- null_or_index, iter, next)) {
             /* before: [iter]; after: [iter, iter()] *or* [] (and jump over END_FOR.) */
             PyObject *iter_o = PyStackRef_AsPyObjectBorrow(iter);
             if (PyGen_CheckExact(iter_o) && tstate->interp->eval_frame == NULL) {
@@ -3446,7 +3446,7 @@ dummy_func(
             }
         }
 
-        op(_FOR_ITER_TIER_TWO, (iter, null_or_index -- iter, null_or_index, next)) {
+        op(_FOR_ITER_TIER_TWO, (null_or_index, iter -- null_or_index, iter, next)) {
             /* before: [iter]; after: [iter, iter()] *or* [] (and jump over END_FOR.) */
             PyObject *iter_o = PyStackRef_AsPyObjectBorrow(iter);
             EXIT_IF(!PyStackRef_IsNull(null_or_index));
@@ -3471,7 +3471,7 @@ dummy_func(
         macro(FOR_ITER) = _SPECIALIZE_FOR_ITER + _FOR_ITER;
 
 
-        inst(INSTRUMENTED_FOR_ITER, (unused/1, iter, null_or_index -- iter, null_or_index, next)) {
+        inst(INSTRUMENTED_FOR_ITER, (unused/1, null_or_index, iter -- null_or_index, iter, next)) {
             PyObject *iter_o = PyStackRef_AsPyObjectBorrow(iter);
             if (PyStackRef_IsTaggedInt(null_or_index)) {
                 next = _PyForIter_NextWithIndex(iter_o, null_or_index);
@@ -3508,7 +3508,7 @@ dummy_func(
         }
 
 
-        op(_ITER_CHECK_LIST, (iter, null_or_index -- iter, null_or_index)) {
+        op(_ITER_CHECK_LIST, (null_or_index, iter -- null_or_index, iter)) {
             PyObject *iter_o = PyStackRef_AsPyObjectBorrow(iter);
             EXIT_IF(Py_TYPE(iter_o) != &PyList_Type);
             assert(PyStackRef_IsTaggedInt(null_or_index));
@@ -3517,7 +3517,7 @@ dummy_func(
 #endif
         }
 
-        replaced op(_ITER_JUMP_LIST, (iter, null_or_index -- iter, null_or_index)) {
+        replaced op(_ITER_JUMP_LIST, (null_or_index, iter -- null_or_index, iter)) {
 #ifdef Py_GIL_DISABLED
             // For free-threaded Python, the loop exit can happen at any point during
             // item retrieval, so it doesn't make much sense to check and jump
@@ -3537,7 +3537,7 @@ dummy_func(
         }
 
         // Only used by Tier 2
-        op(_GUARD_NOT_EXHAUSTED_LIST, (iter, null_or_index -- iter, null_or_index)) {
+        op(_GUARD_NOT_EXHAUSTED_LIST, (null_or_index, iter -- null_or_index, iter)) {
 #ifndef Py_GIL_DISABLED
             PyObject *list_o = PyStackRef_AsPyObjectBorrow(iter);
             assert(Py_TYPE(list_o) == &PyList_Type);
@@ -3545,7 +3545,7 @@ dummy_func(
 #endif
         }
 
-        replaced op(_ITER_NEXT_LIST, (iter, null_or_index -- iter, null_or_index, next)) {
+        replaced op(_ITER_NEXT_LIST, (null_or_index, iter -- null_or_index, iter, next)) {
             PyObject *list_o = PyStackRef_AsPyObjectBorrow(iter);
             assert(PyList_CheckExact(list_o));
 #ifdef Py_GIL_DISABLED
@@ -3569,7 +3569,7 @@ dummy_func(
         }
 
         // Only used by Tier 2
-        op(_ITER_NEXT_LIST_TIER_TWO, (iter, null_or_index -- iter, null_or_index, next)) {
+        op(_ITER_NEXT_LIST_TIER_TWO, (null_or_index, iter -- null_or_index, iter, next)) {
             PyObject *list_o = PyStackRef_AsPyObjectBorrow(iter);
             assert(PyList_CheckExact(list_o));
 #ifdef Py_GIL_DISABLED
@@ -3593,13 +3593,13 @@ dummy_func(
             _ITER_JUMP_LIST +
             _ITER_NEXT_LIST;
 
-        op(_ITER_CHECK_TUPLE, (iter, null_or_index -- iter, null_or_index)) {
+        op(_ITER_CHECK_TUPLE, (null_or_index, iter -- null_or_index, iter)) {
             PyObject *iter_o = PyStackRef_AsPyObjectBorrow(iter);
             EXIT_IF(Py_TYPE(iter_o) != &PyTuple_Type);
             assert(PyStackRef_IsTaggedInt(null_or_index));
         }
 
-        replaced op(_ITER_JUMP_TUPLE, (iter, null_or_index -- iter, null_or_index)) {
+        replaced op(_ITER_JUMP_TUPLE, (null_or_index, iter -- null_or_index, iter)) {
             PyObject *tuple_o = PyStackRef_AsPyObjectBorrow(iter);
             (void)tuple_o;
             assert(Py_TYPE(tuple_o) == &PyTuple_Type);
@@ -3613,13 +3613,13 @@ dummy_func(
         }
 
         // Only used by Tier 2
-        op(_GUARD_NOT_EXHAUSTED_TUPLE, (iter, null_or_index -- iter, null_or_index)) {
+        op(_GUARD_NOT_EXHAUSTED_TUPLE, (null_or_index, iter -- null_or_index, iter)) {
             PyObject *tuple_o = PyStackRef_AsPyObjectBorrow(iter);
             assert(Py_TYPE(tuple_o) == &PyTuple_Type);
             EXIT_IF((size_t)PyStackRef_UntagInt(null_or_index) >= (size_t)PyTuple_GET_SIZE(tuple_o));
         }
 
-        op(_ITER_NEXT_TUPLE, (iter, null_or_index -- iter, null_or_index, next)) {
+        op(_ITER_NEXT_TUPLE, (null_or_index, iter -- null_or_index, iter, next)) {
             PyObject *tuple_o = PyStackRef_AsPyObjectBorrow(iter);
             assert(Py_TYPE(tuple_o) == &PyTuple_Type);
             uintptr_t i = PyStackRef_UntagInt(null_or_index);
@@ -3634,7 +3634,7 @@ dummy_func(
             _ITER_JUMP_TUPLE +
             _ITER_NEXT_TUPLE;
 
-        op(_ITER_CHECK_RANGE, (iter, null_or_index -- iter, null_or_index)) {
+        op(_ITER_CHECK_RANGE, (null_or_index, iter -- null_or_index, iter)) {
             _PyRangeIterObject *r = (_PyRangeIterObject *)PyStackRef_AsPyObjectBorrow(iter);
             EXIT_IF(Py_TYPE(r) != &PyRangeIter_Type);
 #ifdef Py_GIL_DISABLED
@@ -3642,7 +3642,7 @@ dummy_func(
 #endif
         }
 
-        replaced op(_ITER_JUMP_RANGE, (iter, null_or_index -- iter, null_or_index)) {
+        replaced op(_ITER_JUMP_RANGE, (null_or_index, iter -- null_or_index, iter)) {
             _PyRangeIterObject *r = (_PyRangeIterObject *)PyStackRef_AsPyObjectBorrow(iter);
             assert(Py_TYPE(r) == &PyRangeIter_Type);
 #ifdef Py_GIL_DISABLED
@@ -3657,13 +3657,13 @@ dummy_func(
         }
 
         // Only used by Tier 2
-        op(_GUARD_NOT_EXHAUSTED_RANGE, (iter, null_or_index -- iter, null_or_index)) {
+        op(_GUARD_NOT_EXHAUSTED_RANGE, (null_or_index, iter -- null_or_index, iter)) {
             _PyRangeIterObject *r = (_PyRangeIterObject *)PyStackRef_AsPyObjectBorrow(iter);
             assert(Py_TYPE(r) == &PyRangeIter_Type);
             EXIT_IF(r->len <= 0);
         }
 
-        op(_ITER_NEXT_RANGE, (iter, null_or_index -- iter, null_or_index, next)) {
+        op(_ITER_NEXT_RANGE, (null_or_index, iter -- null_or_index, iter, next)) {
             _PyRangeIterObject *r = (_PyRangeIterObject *)PyStackRef_AsPyObjectBorrow(iter);
             assert(Py_TYPE(r) == &PyRangeIter_Type);
 #ifdef Py_GIL_DISABLED
@@ -3684,7 +3684,7 @@ dummy_func(
             _ITER_JUMP_RANGE +
             _ITER_NEXT_RANGE;
 
-        op(_FOR_ITER_GEN_FRAME, (iter, null -- iter, null, gen: PyGenObject *)) {
+        op(_FOR_ITER_GEN_FRAME, (null, iter -- null, iter, gen: PyGenObject *)) {
             gen = (PyGenObject *)PyStackRef_AsPyObjectBorrow(iter);
             DEOPT_IF(Py_TYPE(gen) != &PyGen_Type);
 #ifdef Py_GIL_DISABLED

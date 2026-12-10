@@ -372,6 +372,8 @@ enum {
     _PyFunctionIndex_tp_getattro_inlineable,
     _PyFunctionIndex_tp_setattro_inlineable,
     _PyFunctionIndex_tp_richcompare_inlineable,
+    _PyFunctionIndex_tp_iter_inlineable,
+    _PyFunctionIndex_tp_iternext_inlineable,
     _PyFunctionIndex_tp_descr_get_inlineable,
     _PyFunctionIndex_tp_descr_set_inlineable,
     _PyFunctionIndex_tp_init_inlineable,
@@ -492,6 +494,8 @@ struct _typeobject {
     getattrofunc_inlineable tp_getattro_inlineable;
     setattrofunc_inlineable tp_setattro_inlineable;
     richcmpfunc_inlineable tp_richcompare_inlineable;
+    getiterfunc_inlineable tp_iter_inlineable;
+    iternextfunc_inlineable tp_iternext_inlineable;
     descrgetfunc_inlineable tp_descr_get_inlineable;
     descrsetfunc_inlineable tp_descr_set_inlineable;
     initproc_inlineable tp_init_inlineable;

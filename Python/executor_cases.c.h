@@ -578,10 +578,10 @@
         }
 
         case _POP_ITER: {
-            _PyStackRef index_or_null;
             _PyStackRef iter;
-            index_or_null = stack_pointer[-1];
-            iter = stack_pointer[-2];
+            _PyStackRef index_or_null;
+            iter = stack_pointer[-1];
+            index_or_null = stack_pointer[-2];
             (void)index_or_null;
             stack_pointer += -2;
             assert(WITHIN_STACK_BOUNDS());
@@ -4498,8 +4498,8 @@
 
         case _GET_ITER: {
             _PyStackRef iterable;
-            _PyStackRef iter;
             _PyStackRef index_or_null;
+            _PyStackRef iter;
             iterable = stack_pointer[-1];
             #ifdef Py_STATS
             _PyFrame_SetStackPointer(frame, stack_pointer);
@@ -4528,8 +4528,8 @@
                 index_or_null = PyStackRef_NULL;
                 stack_pointer += 1;
             }
-            stack_pointer[-1] = iter;
-            stack_pointer[0] = index_or_null;
+            stack_pointer[-1] = index_or_null;
+            stack_pointer[0] = iter;
             stack_pointer += 1;
             assert(WITHIN_STACK_BOUNDS());
             break;
@@ -4576,11 +4576,11 @@
         /* _FOR_ITER is not a viable micro-op for tier 2 because it is replaced */
 
         case _FOR_ITER_TIER_TWO: {
-            _PyStackRef null_or_index;
             _PyStackRef iter;
+            _PyStackRef null_or_index;
             _PyStackRef next;
-            null_or_index = stack_pointer[-1];
-            iter = stack_pointer[-2];
+            iter = stack_pointer[-1];
+            null_or_index = stack_pointer[-2];
             PyObject *iter_o = PyStackRef_AsPyObjectBorrow(iter);
             if (!PyStackRef_IsNull(null_or_index)) {
                 UOP_STAT_INC(uopcode, miss);
@@ -4617,10 +4617,10 @@
         /* _INSTRUMENTED_FOR_ITER is not a viable micro-op for tier 2 because it is instrumented */
 
         case _ITER_CHECK_LIST: {
-            _PyStackRef null_or_index;
             _PyStackRef iter;
-            null_or_index = stack_pointer[-1];
-            iter = stack_pointer[-2];
+            _PyStackRef null_or_index;
+            iter = stack_pointer[-1];
+            null_or_index = stack_pointer[-2];
             PyObject *iter_o = PyStackRef_AsPyObjectBorrow(iter);
             if (Py_TYPE(iter_o) != &PyList_Type) {
                 UOP_STAT_INC(uopcode, miss);
@@ -4639,10 +4639,10 @@
         /* _ITER_JUMP_LIST is not a viable micro-op for tier 2 because it is replaced */
 
         case _GUARD_NOT_EXHAUSTED_LIST: {
-            _PyStackRef null_or_index;
             _PyStackRef iter;
-            null_or_index = stack_pointer[-1];
-            iter = stack_pointer[-2];
+            _PyStackRef null_or_index;
+            iter = stack_pointer[-1];
+            null_or_index = stack_pointer[-2];
             #ifndef Py_GIL_DISABLED
             PyObject *list_o = PyStackRef_AsPyObjectBorrow(iter);
             assert(Py_TYPE(list_o) == &PyList_Type);
@@ -4657,11 +4657,11 @@
         /* _ITER_NEXT_LIST is not a viable micro-op for tier 2 because it is replaced */
 
         case _ITER_NEXT_LIST_TIER_TWO: {
-            _PyStackRef null_or_index;
             _PyStackRef iter;
+            _PyStackRef null_or_index;
             _PyStackRef next;
-            null_or_index = stack_pointer[-1];
-            iter = stack_pointer[-2];
+            iter = stack_pointer[-1];
+            null_or_index = stack_pointer[-2];
             PyObject *list_o = PyStackRef_AsPyObjectBorrow(iter);
             assert(PyList_CheckExact(list_o));
             #ifdef Py_GIL_DISABLED
@@ -4680,7 +4680,7 @@
             next = PyStackRef_FromPyObjectNew(PyList_GET_ITEM(list_o, PyStackRef_UntagInt(null_or_index)));
             #endif
             null_or_index = PyStackRef_IncrementTaggedIntNoOverflow(null_or_index);
-            stack_pointer[-1] = null_or_index;
+            stack_pointer[-2] = null_or_index;
             stack_pointer[0] = next;
             stack_pointer += 1;
             assert(WITHIN_STACK_BOUNDS());
@@ -4688,10 +4688,10 @@
         }
 
         case _ITER_CHECK_TUPLE: {
-            _PyStackRef null_or_index;
             _PyStackRef iter;
-            null_or_index = stack_pointer[-1];
-            iter = stack_pointer[-2];
+            _PyStackRef null_or_index;
+            iter = stack_pointer[-1];
+            null_or_index = stack_pointer[-2];
             PyObject *iter_o = PyStackRef_AsPyObjectBorrow(iter);
             if (Py_TYPE(iter_o) != &PyTuple_Type) {
                 UOP_STAT_INC(uopcode, miss);
@@ -4704,10 +4704,10 @@
         /* _ITER_JUMP_TUPLE is not a viable micro-op for tier 2 because it is replaced */
 
         case _GUARD_NOT_EXHAUSTED_TUPLE: {
-            _PyStackRef null_or_index;
             _PyStackRef iter;
-            null_or_index = stack_pointer[-1];
-            iter = stack_pointer[-2];
+            _PyStackRef null_or_index;
+            iter = stack_pointer[-1];
+            null_or_index = stack_pointer[-2];
             PyObject *tuple_o = PyStackRef_AsPyObjectBorrow(iter);
             assert(Py_TYPE(tuple_o) == &PyTuple_Type);
             if ((size_t)PyStackRef_UntagInt(null_or_index) >= (size_t)PyTuple_GET_SIZE(tuple_o)) {
@@ -4718,18 +4718,18 @@
         }
 
         case _ITER_NEXT_TUPLE: {
-            _PyStackRef null_or_index;
             _PyStackRef iter;
+            _PyStackRef null_or_index;
             _PyStackRef next;
-            null_or_index = stack_pointer[-1];
-            iter = stack_pointer[-2];
+            iter = stack_pointer[-1];
+            null_or_index = stack_pointer[-2];
             PyObject *tuple_o = PyStackRef_AsPyObjectBorrow(iter);
             assert(Py_TYPE(tuple_o) == &PyTuple_Type);
             uintptr_t i = PyStackRef_UntagInt(null_or_index);
             assert((size_t)i < (size_t)PyTuple_GET_SIZE(tuple_o));
             next = PyStackRef_FromPyObjectNew(PyTuple_GET_ITEM(tuple_o, i));
             null_or_index = PyStackRef_IncrementTaggedIntNoOverflow(null_or_index);
-            stack_pointer[-1] = null_or_index;
+            stack_pointer[-2] = null_or_index;
             stack_pointer[0] = next;
             stack_pointer += 1;
             assert(WITHIN_STACK_BOUNDS());
@@ -4738,7 +4738,7 @@
 
         case _ITER_CHECK_RANGE: {
             _PyStackRef iter;
-            iter = stack_pointer[-2];
+            iter = stack_pointer[-1];
             _PyRangeIterObject *r = (_PyRangeIterObject *)PyStackRef_AsPyObjectBorrow(iter);
             if (Py_TYPE(r) != &PyRangeIter_Type) {
                 UOP_STAT_INC(uopcode, miss);
@@ -4757,7 +4757,7 @@
 
         case _GUARD_NOT_EXHAUSTED_RANGE: {
             _PyStackRef iter;
-            iter = stack_pointer[-2];
+            iter = stack_pointer[-1];
             _PyRangeIterObject *r = (_PyRangeIterObject *)PyStackRef_AsPyObjectBorrow(iter);
             assert(Py_TYPE(r) == &PyRangeIter_Type);
             if (r->len <= 0) {
@@ -4770,7 +4770,7 @@
         case _ITER_NEXT_RANGE: {
             _PyStackRef iter;
             _PyStackRef next;
-            iter = stack_pointer[-2];
+            iter = stack_pointer[-1];
             _PyRangeIterObject *r = (_PyRangeIterObject *)PyStackRef_AsPyObjectBorrow(iter);
             assert(Py_TYPE(r) == &PyRangeIter_Type);
             #ifdef Py_GIL_DISABLED
@@ -4795,7 +4795,7 @@
             _PyStackRef iter;
             PyGenObject *gen;
             oparg = CURRENT_OPARG();
-            iter = stack_pointer[-2];
+            iter = stack_pointer[-1];
             gen = (PyGenObject *)PyStackRef_AsPyObjectBorrow(iter);
             if (Py_TYPE(gen) != &PyGen_Type) {
                 UOP_STAT_INC(uopcode, miss);

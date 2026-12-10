@@ -914,14 +914,14 @@ dummy_func(void) {
         }
     }
 
-    op(_ITER_CHECK_TUPLE, (iter, null_or_index -- iter, null_or_index)) {
+    op(_ITER_CHECK_TUPLE, (null_or_index, iter -- null_or_index, iter)) {
         if (sym_matches_type(iter, &PyTuple_Type)) {
             REPLACE_OP(this_instr, _NOP, 0, 0);
         }
         sym_set_type(iter, &PyTuple_Type);
     }
 
-    op(_ITER_NEXT_RANGE, (iter, null_or_index -- iter, null_or_index, next)) {
+    op(_ITER_NEXT_RANGE, (null_or_index, iter -- null_or_index, iter, next)) {
        next = sym_new_type(ctx, &PyLong_Type);
     }
 
