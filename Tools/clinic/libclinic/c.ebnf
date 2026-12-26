@@ -1,0 +1,290 @@
+translation-unit = w {external-declaration w};
+
+external-declaration = function-definition
+                         | declaration;
+
+function-definition =  function-definition-signature compound-statement;
+
+function-definition-signature = {declaration-specifier w} declarator {w declaration};
+
+declaration-specifier = storage-class-specifier
+                          | type-specifier
+                          | type-qualifier;
+
+storage-class-specifier = "auto"
+                            | "register"
+                            | "static"
+                            | "extern"
+                            | "typedef";
+
+type-specifier = "void"
+                   | "char"
+                   | "short"
+                   | "int"
+                   | "long"
+                   | "float"
+                   | "double"
+                   | "signed"
+                   | "unsigned"
+                   | struct-or-union-specifier
+                   | enum-specifier
+                   | typedef-name;
+
+struct-or-union-specifier = struct-or-union struct-or-union-specifier-detail;
+
+struct-or-union-specifier-detail = identifier w "{" w struct-declaration {w struct-declaration} w "}"
+                              | "{" s struct-declaration {w struct-declaration} w "}"
+                              | identifier;
+
+struct-or-union = "struct" | "union";
+
+struct-declaration = {specifier-qualifier} struct-declarator-list;
+
+specifier-qualifier = type-specifier
+                        | type-qualifier;
+
+struct-declarator-list = struct-declarator
+                           | struct-declarator-list w "," w struct-declarator;
+
+struct-declarator = declarator
+                      | declarator ":" constant-expression
+                      | ":" constant-expression;
+
+declarator = [pointer w] direct-declarator;
+
+pointer = * {w type-qualifier} [w pointer];
+
+type-qualifier = "const"
+                   | "volatile";
+
+direct-declarator = direct-declarator-head {w direct-declarator-tail};
+
+direct-declarator-head = identifier
+                      | "(" w declarator w ")";
+
+direct-declarator-tail = "[" w [constant-expression] w "]"
+                      | "(" w parameter-type-list w ")"
+                      | "(" w {identifier w} ")";
+
+constant-expression = conditional-expression;
+
+conditional-expression = logical-or-expression
+                           | logical-or-expression w "?" w expression w ":" w conditional-expression;
+
+logical-or-expression = logical-and-expression
+                          | logical-or-expression w "||" w logical-and-expression;
+
+logical-and-expression = inclusive-or-expression
+                           | logical-and-expression w "&&" w inclusive-or-expression;
+
+inclusive-or-expression = exclusive-or-expression
+                            | inclusive-or-expression w "|" w exclusive-or-expression;
+
+exclusive-or-expression = and-expression
+                            | exclusive-or-expression w "^" w and-expression;
+
+and-expression = equality-expression
+                   | and-expression w "&" w equality-expression;
+
+equality-expression = relational-expression
+                        | equality-expression w "==" w relational-expression
+                        | equality-expression w "!=" w relational-expression;
+
+relational-expression = shift-expression
+                          | relational-expression w "<" w shift-expression
+                          | relational-expression w ">" w shift-expression
+                          | relational-expression w "<=" w shift-expression
+                          | relational-expression w ">=" w shift-expression;
+
+shift-expression = additive-expression
+                     | shift-expression w "<<" w additive-expression
+                     | shift-expression w ">>" w additive-expression;
+
+additive-expression = multiplicative-expression
+                        | additive-expression w "+" w multiplicative-expression
+                        | additive-expression w "-" w multiplicative-expression;
+
+multiplicative-expression = cast-expression
+                              | multiplicative-expression w "*" w cast-expression
+                              | multiplicative-expression w "/" w cast-expression
+                              | multiplicative-expression w "%" w cast-expression;
+
+cast-expression = unary-expression
+                    | "(" type-name ")" cast-expression;
+
+unary-expression = postfix-expression
+                     | "++" w unary-expression
+                     | "--" w unary-expression
+                     | unary-operator w cast-expression
+                     | "sizeof" w unary-expression
+                     | "sizeof" w type-name;
+
+postfix-expression = <primary-expression
+                       | postfix-expression w "[" w expression w "]"
+                       | postfix-expression w "(" w {assignment-expression w} ")"
+                       | postfix-expression w "." w identifier
+                       | postfix-expression w "->" w identifier
+                       | postfix-expression w "++"
+                       | postfix-expression w "--";
+
+primary-expression = identifier
+                       | constant
+                       | string
+                       | "(" w expression w ")";
+
+constant = integer-constant
+             | character-constant
+             | floating-point-constant
+             | enumeration-constant;
+
+expression = assignment-expression
+               | expression w "," w assignment-expression;
+
+assignment-expression = conditional-expression
+                          | unary-expression w assignment-operator w assignment-expression;
+
+assignment-operator = "="
+                        | "*="
+                        | "/="
+                        | "%="
+                        | "+="
+                        | "-="
+                        | "<<="
+                        | ">>="
+                        | "&="
+                        | "^="
+                        | "|=";
+
+unary-operator = "&"
+                   | "*"
+                   | "+"
+                   | "-"
+                   | "~"
+                   | "!";
+
+type-name = specifier-qualifier {w specifier-qualifier} [w abstract-declarator];
+
+parameter-type-list = parameter-list
+                        | parameter-list w "," w "...";
+
+parameter-list = parameter-declaration
+                   | parameter-declaration w "," w parameter-list;
+
+parameter-declaration = declaration-specifier {w declaration-specifier} ( w declarator | w abstract-declarator | )
+
+abstract-declarator = pointer
+                        | pointer w direct-abstract-declarator
+                        | direct-abstract-declarator;
+
+direct-abstract-declarator =  direct-abstract-declarator-head {direct-abstract-declarator-tail}
+                               | direct-abstract-declarator-tail {w direct-abstract-declarator-tail};
+
+direct-abstract-declarator-head = "(" abstract-declarator ")";
+
+direct-abstract-declarator-tail = "[" [constant-expression] "]"
+                               | "(" [parameter-type-list] ")";
+
+enum-specifier = "enum" enum-specifier-detail;
+
+enum-specifier-detail = identifier "{" enumerator-list "}"
+                   | "{" enumerator-list "}"
+                   | identifier;
+
+enumerator-list = enumerator
+                    | enumerator-list w "," w enumerator;
+
+enumerator = identifier
+               | identifier w "=" w constant-expression;
+
+typedef-name = identifier;
+
+declaration =  declaration-specifier {w declaration-specifier} {w init-declarator} w ";";
+
+init-declarator = declarator
+                    | declarator w "=" w initializer;
+
+initializer = assignment-expression
+                | "{" w initializer-list w "}"
+                | "{" w initializer-list w "," w "}";
+
+initializer-list = initializer
+                     | initializer-list w "," w initializer;
+
+compound-statement = "{" w {declaration w} {statement w} "}";
+
+statement = labeled-statement
+              | expression-statement
+              | compound-statement
+              | selection-statement
+              | iteration-statement
+              | jump-statement;
+
+labeled-statement = identifier w ":" w statement
+                      | "case" w constant-expression w ":" w statement
+                      | "default" w ":" w statement;
+
+expression-statement = [expression] w ";";
+
+selection-statement = "if" w "(" w expression w ")" w statement
+                        | "if" w "(" w expression w ")" w statement w "else" w statement
+                        | "switch" w "(" w expression w ")" w statement;
+
+iteration-statement = "while" w "(" w expression w ")" w statement
+                        | "do" w statement w "while" w "(" w expression w ")" w ";"
+                        | "for" w "(" w [expression w] ";" w [expression w] ";" w [expression w] ")" w statement;
+
+jump-statement = "goto" w identifier w ";"
+                   | "continue" w ";"
+                   | "break" w ";"
+                   | "return" w [expression w] ";";
+
+identifier = r"[A-Za-z_][A-Za-z_0-9]*";
+
+string = r"\"([^\\\\\"]|\\\\([abefnrtv\\\\'\"\\?]|[0-7][0-7][0-7]|x[0-9a-f][0-9a-f]|u[0-9a-f][0-9a-f][0-9a-f][0-9a-f]|U[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]))*\\"";
+
+integer-constant = decimal-constant [integer-suffix]
+                    | octal-constant [integer-suffix]
+                    | hex-constant [integer-suffix];
+
+decimal-constant = r"[0-9]+";
+
+octal-constant = r"0[0-7]+";
+
+hex-constant = r"0[xX][0-9a-fA-F]*";
+
+integer-suffix = unsigned-suffix [long-suffix]
+                    | unsigned-suffix long-long-suffix
+                    | long-suffix [unsigned-suffix]
+                    | long-long-suffix [unsigned-suffix];
+
+unsigned-suffix = r"[uU]";
+
+long-suffix = r"[lL]";
+
+long-long-suffix = "ll"
+                | "LL";
+
+character-constant = r"L?'([^\\\\']|\\\\([abefnrtv\\\\'\"\\?]|[0-7][0-7][0-7]|x[0-9a-f][0-9a-f]|u[0-9a-f][0-9a-f][0-9a-f][0-9a-f]|U[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]))*'";
+
+floating-point-constant =
+    fractional-constant [exponent-part] [floating-suffix]
+    | digit-sequence exponent-part [floating-suffix];
+
+exponent-part =
+    ("e" | "E") [sign] digit-sequence;
+
+fractional-constant =
+    [decimal-constant] "." decimal-constant
+    decimal-constant ".";
+
+sign = "+" | "-";
+
+floating-suffix = "f" | "F" | "l" | "L";
+
+digit-sequence =
+    decimal-constant;
+
+enumeration-constant =
+    identifier;
+
+w = r"\\s*";
