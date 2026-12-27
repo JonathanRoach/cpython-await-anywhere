@@ -19,6 +19,7 @@ class ParseState:
         self.rover = 0
         self.line = 1
         self.linestart = 0
+        self.unwindchain = None
 
     @property
     def ch(self) -> str:
@@ -86,6 +87,8 @@ class UnwindPoint:
         self.ps = ps
 
     def __enter__(self):
+        self.next = self.ps.unwindchain
+        self.ps.unwindchain = self
         self.rover = self.ps.rover
         self.line = self.ps.line
         self.linestart = self.ps.linestart
@@ -93,12 +96,13 @@ class UnwindPoint:
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
+        self.ps.unwindchain = self.next
         if self.unwind or exc_type is SyntaxError:
             self.ps.rover = self.rover
             self.ps.line = self.line
             self.ps.linestart = self.linestart
 
-class EBNFUnit:
+class Unit:
     symbol: str | None
 
     def __init__(self, symbol: str | None = None):
@@ -109,13 +113,27 @@ class EBNFUnit:
     # size - how much input has been consumed
     # symbol/None - what symbol has been completed
     # data - data for the symbol
-    def _check(self, ps:ParseState, indent:str = '') -> Generator[Tuple[int, str, Any], Any, None]:
+    def _check(self, ps:ParseState, indent:str = '') -> 'UnitResult':
         ...
 
-    def _checkrefs(self, units: Dict[str, 'EBNFUnit']):
+    def _checkrefs(self, units: Dict[str, 'Unit']):
         pass
 
-class EBNFString(EBNFUnit):
+class UnitResult:
+    def __init__(self, up: UnwindPoint, unit:Unit, value, indent):
+        self.symbol = unit.symbol
+        self.start = up.rover
+        self.end = up.ps.rover
+        self.value = value
+        dprint(f'{indent}<- {unit.symbol if unit.symbol else '-' } [{up.line}:{up.rover-up.linestart+1}] - [{up.ps.line}:{up.ps.rover-up.ps.linestart+1}] {unit} {value}')
+
+    def __repr__(self) -> str:
+        return str(self)
+
+    def __str__(self):
+        return f'<{self.symbol if self.symbol else "-"}[{self.start}-{self.end}] {self.value}>'
+
+class StringUnit(Unit):
     def __init__(self, s:str, isre:bool, symbol: str | None = None):
         super().__init__(symbol)
         self.s = s
@@ -130,107 +148,141 @@ class EBNFString(EBNFUnit):
 
     def _check(self, ps, indent = ''):
         dprint(f'{indent}?str {self.s} against {ps.tail[:8]}')
-        m = self.m.match(ps.tail)
-        if m:
-            mlen = m.end()-m.start()
-            dprint(f'{indent}str {mlen} {self.symbol} {m.group(0)}')
-            ps.consume(mlen)
-            yield mlen, self.symbol, m.group(0)
+        with UnwindPoint(ps) as up:
+            m = self.m.match(ps.tail)
+            if not m:
+                ps.syntaxerror(f'Expecting {self}')
+            ps.consume(m.end()-m.start())
+            return UnitResult(up, self, m.group(0), indent)
 
     def __str__(self):
-        return f'[{"re" if self.isre else "str"} {self.s}]'
+        return f"{'r' if self.isre else ''}'{self.s}'"
 
-class EBNFOpt(EBNFUnit):
-    unit: EBNFUnit
-    def __init__(self, unit: EBNFUnit, mincount:int, maxcount:int | None, symbol: str | None = None):
+class OptUnit(Unit):
+    unit: Unit
+    def __init__(self, unit: Unit, mincount:int, maxcount:int | None, symbol: str | None = None):
         super().__init__(symbol)
         self.unit = unit
         self.mincount = mincount
         self.maxcount = maxcount
 
-    def _reccheck(self, ps, seq, start, indent):
-        if self.maxcount is None or len(seq) < self.maxcount:
-            for size, symbol, value in self.unit._check(ps, indent+'  '):
-                seq.append((symbol, value))
-                yield from self._reccheck(ps, seq, start+size, indent)
-                seq.pop()
-        yield start, self.symbol, seq
-
     def _check(self, ps, indent = ''):
-        dprint(f'{indent}?opt {self.unit}')
-        yield from self._reccheck(ps, [], 0, indent)
+        count = 0
+        seq = []
+        with UnwindPoint(ps) as up:
+            while self.maxcount is None or count < self.maxcount:
+                dprint(f'{indent}?opt [{count}] {self.unit}')
+                try:
+                    item = self.unit._check(ps, indent+'  ')
+                except SyntaxError:
+                    break
+                seq.append(item)
+                count += 1
+            if len(seq) < self.mincount:
+                ps.syntaxerror(f'Need at least {self.mincount} of [self]')
+            return UnitResult(up, self, seq, indent)
 
-    def _checkrefs(self, units: Dict[str, EBNFUnit]):
+    def _checkrefs(self, units: Dict[str, Unit]):
         self.unit._checkrefs(units)
 
     def __str__(self):
         if self.mincount == 0 and self.maxcount == 1:
-            return f'{{{self.unit}}}+'
+            return f'[{self.unit}]'
         elif self.mincount == 0 and self.maxcount is None:
-            return f'{{{self.unit}}}*'
-        elif self.mincount == 1 and self.maxcount is None:
-            return f'{{{self.unit}}}+'
+            return f'{{{self.unit}}}'
         else:
             return f'{{{self.unit}}}[{"" if self.mincount is None else self.mincount}:{"" if self.maxcount is None else self.maxcount}]'
 
-class EBNFSeq(EBNFUnit):
-    seq: List[EBNFUnit]
-    def __init__(self, seq: List[EBNFUnit], symbol: str | None = None):
+class SeqUnit(Unit):
+    seq: List[Unit]
+    def __init__(self, seq: List[Unit], symbol: str | None = None):
         super().__init__(symbol)
         self.seq = seq
 
-    def _reccheck(self, ps, seq, start, indent):
-        if len(seq) == len(self.seq):
-            ys = []
-            for item in seq:
-                if item[0] is None:
+    def _check(self, ps, indent = ''):
+        seq = []
+        with UnwindPoint(ps) as up:
+            for count, unit in enumerate(self.seq):
+                dprint(f'{indent}?seq try {unit} [{count}/{len(self.seq)}] against {ps.tail[:8]}')
+                item = unit._check(ps, indent+'  ')
+                if item.symbol is None:
                     # unnamed things get unwrapped
-                    item = item[1]
+                    item = item.value
                 if isinstance(item, list):
                     # naked lists get unwrapped
-                    ys += item
+                    seq += item
                 else:
-                    ys.append(item)
-            dprint(f'{indent}seq {start} {self.symbol} {ys}')
-            yield start, self.symbol, ys
-        else:
-            dprint(f'{indent}?seq try {self.seq[len(seq)]} [{len(seq)+1}/{len(self.seq)}] against {ps.tail[:8]}')
-            for size, symbol, value in self.seq[len(seq)]._check(ps, indent+'  '):
-                seq.append((symbol, value))
-                yield from self._reccheck(ps, seq, start+size, indent)
-                seq.pop()
+                    seq.append(item)
+            return UnitResult(up, self, seq, indent)
 
-    def _check(self, ps, indent = ''):
-        yield from self._reccheck(ps, [], 0, indent)
-
-    def _checkrefs(self, units: Dict[str, EBNFUnit]):
+    def _checkrefs(self, units: Dict[str, Unit]):
         for unit in self.seq:
             unit._checkrefs(units)
 
     def __str__(self):
         return f'[seq {" ".join([str(item) for item in self.seq])}]'
 
-class EBNFOr(EBNFUnit):
-    seq: List[EBNFUnit]
-    def __init__(self, seq: List[EBNFUnit], symbol: str | None = None):
+class OrUnit(Unit):
+    seq: List[Unit]
+    def __init__(self, seq: List[Unit], symbol: str | None = None):
         super().__init__(symbol)
         self.seq = seq
 
     def _check(self, ps, indent = ''):
         for i, unit in enumerate(self.seq):
             dprint(f'{indent}?or try {unit} [{i+1}/{len(self.seq)}] against {ps.tail[:8]}')
-            for size, symbol, value in unit._check(ps, indent+'  '):
-                dprint(f'{indent}or {size} {self.symbol} {(symbol, value)}')
-                yield size, self.symbol, value if symbol is None else (symbol, value)
+            try:
+                with UnwindPoint(ps) as up:
+                    item = unit._check(ps, indent+' ')
+                    if self.symbol is None:
+                        return item
+                    else:
+                        return UnitResult(up, self, item, indent)
+            except SyntaxError:
+                pass
+        ps.syntaxerror(f'Expecting {self}')
 
-    def _checkrefs(self, units: Dict[str, EBNFUnit]):
+    def _checkrefs(self, units: Dict[str, Unit]):
         for unit in self.seq:
             unit._checkrefs(units)
 
     def __str__(self):
         return f'[or {" | ".join([str(item) for item in self.seq])}]'
 
-class EBNFRef(EBNFUnit):
+class ExceptionUnit(Unit):
+    seq: List[Unit]
+    def __init__(self, mustbe:Unit, mustnotbe:Unit, symbol: str | None = None):
+        super().__init__(symbol)
+        self.mustbe = mustbe
+        self.mustnotbe = mustnotbe
+
+    def _check(self, ps, indent = ''):
+        dprint(f'{indent}?ex try (must not be) {self.mustnotbe} against {ps.tail[:8]}')
+        with UnwindPoint(ps) as up:
+            try:
+                self.mustnotbe._check(ps, indent+'  ')
+            except SyntaxError:
+                pass
+            else:
+                ps.syntaxerror(f'Must not be {self.mustnotbe}')
+            up.unwind = True
+
+        dprint(f'{indent}?ex try (must be) {self.mustnotbe} against {ps.tail[:8]}')
+        with UnwindPoint(ps) as up:
+            item = self.mustbe._check(ps, indent='  ')
+            if self.symbol is None:
+                return item
+            else:
+                return UnitResult(up, self, item, indent)
+
+    def _checkrefs(self, units: Dict[str, Unit]):
+        for unit in self.seq:
+            unit._checkrefs(units)
+
+    def __str__(self):
+        return f'[or {" | ".join([str(item) for item in self.seq])}]'
+
+class RefUnit(Unit):
     name: str
 
     def __init__(self, name: str, symbol: str | None = None):
@@ -239,15 +291,14 @@ class EBNFRef(EBNFUnit):
 
     def _check(self, ps, indent = ''):
         dprint(f'{indent}?ref of {self.name} {self.unit.__class__.__name__} {self.unit.symbol} {self.unit}')
-        for size, symbol, value in self.unit._check(ps, indent+'  '):
+        with UnwindPoint(ps) as up:
+            item = self.unit._check(ps, indent+'  ')
             if self.symbol is None:
-                dprint(f'{indent}ref {size} - {(symbol, value)}')
-                yield size, symbol, value
+                return item
             else:
-                dprint(f'{indent}ref {size} {self.symbol} {(symbol, value)}')
-                yield size, self.symbol, (symbol, value)
+                return UnitResult(up, self, item, indent)
 
-    def _checkrefs(self, units: Dict[str, EBNFUnit]):
+    def _checkrefs(self, units: Dict[str, Unit]):
         if self.name not in units:
             raise SyntaxError(f"Reference to missing '{self.name}'")
         self.unit = units[self.name]
@@ -255,7 +306,7 @@ class EBNFRef(EBNFUnit):
     def __str__(self):
         return f'{self.name}'
 
-class EBNFAnyChars(EBNFUnit):
+class AnyCharsUnit(Unit):
 
     def __init__(self, symbol: str | None = None):
         super().__init__(symbol)
@@ -268,26 +319,18 @@ class EBNFAnyChars(EBNFUnit):
     def __str__(self):
         return f'? any-char ?'
 
-istagline = re.compile(r'[a-zA-Z][a-zA-Z0-9\-]*::[a-zA-Z][a-zA-Z0-9\-]*::[a-zA-Z][a-zA-Z0-9\-]*')
-isidentifierstart = re.compile(r'[a-zA-Z]')
-isidentifierstartmid = re.compile(r'[a-zA-Z0-9\-]')
-isidentifier = re.compile(r'[a-zA-Z][a-zA-Z0-9\-]*')
-isequals = re.compile(r'::=')
-isor = re.compile(r'|')
-isbra = re.compile(r'\[|\(|\{')
+class Builder:
 
-class EBNFBuilder:
-
-    symbols: Dict[str, EBNFUnit]
-    specialsequence: Dict[str, type[EBNFUnit]]
+    symbols: Dict[str, Unit]
+    specialsequence: Dict[str, type[Unit]]
 
     def __init__(self) -> None:
         self.symbols = {}
         self.specialsequence = {
-            'any-char': EBNFAnyChars,
+            'any-char': AnyCharsUnit,
         }
 
-    def rdterminal(self, ps:ParseState) -> EBNFUnit:
+    def rdterminal(self, ps:ParseState) -> Unit:
         tail = ps.tail
         if tail.startswith("'"):
             quote = "'"
@@ -312,7 +355,7 @@ class EBNFBuilder:
         while tail:
             if tail.startswith(quote):
                 ps.consume(1)
-                return EBNFString(s, isre)
+                return StringUnit(s, isre)
             elif tail.startswith('\\'+quote):
                 ps.consume(2)
                 s += quote
@@ -341,7 +384,7 @@ class EBNFBuilder:
             tail = ps.tail
         ps.syntaxerror("Unterminated string")
 
-    def rdterm(self, ps:ParseState) -> EBNFUnit:
+    def rdterm(self, ps:ParseState) -> Unit:
         tail = ps.tail
         if tail.startswith('(/'):
             ps.consume(1)
@@ -349,14 +392,14 @@ class EBNFBuilder:
             alt = self.rdalternation(ps)
             ps.skipspace()
             ps.expectstring('/)')
-            return EBNFOpt(alt, 0, 1)
+            return OptUnit(alt, 0, 1)
         elif tail.startswith('(:'):
             ps.consume(1)
             ps.skipspace()
             alt = self.rdalternation(ps)
             ps.skipspace()
             ps.expectstring(':)')
-            return EBNFOpt(alt, 0, None)
+            return OptUnit(alt, 0, None)
         elif tail.startswith('('):
             ps.consume(1)
             ps.skipspace()
@@ -370,14 +413,14 @@ class EBNFBuilder:
             alt = self.rdalternation(ps)
             ps.skipspace()
             ps.expectstring(']')
-            return EBNFOpt(alt, 0, 1)
+            return OptUnit(alt, 0, 1)
         elif tail.startswith('{'):
             ps.consume(1)
             ps.skipspace()
             alt = self.rdalternation(ps)
             ps.skipspace()
             ps.expectstring('}')
-            return EBNFOpt(alt, 0, None)
+            return OptUnit(alt, 0, None)
 
         try:
             with UnwindPoint(ps):
@@ -385,31 +428,31 @@ class EBNFBuilder:
         except SyntaxError:
             pass
         id = ps.rdidentifier()
-        return EBNFRef(id)
+        return RefUnit(id)
 
-    def rdfactor(self, ps: ParseState) -> EBNFUnit:
+    def rdfactor(self, ps: ParseState) -> Unit:
         term = self.rdterm(ps)
         with UnwindPoint(ps) as up:
             ps.skipspace()
             ch = ps.ch
             if ch == '?':
                 ps.consume(1)
-                return EBNFOpt(term, 0, 1)
+                return OptUnit(term, 0, 1)
             elif ch == '*':
                 ps.consume(1)
-                return EBNFOpt(term, 0, None)
+                return OptUnit(term, 0, None)
             elif ch == '+':
                 ps.consume(1)
-                return EBNFOpt(term, 1, None)
+                return OptUnit(term, 1, None)
             elif ch == '-':
                 ps.consume(1)
                 ps.skipspace()
                 term2 = self.rdterm(ps)
-                return EBNFException(term, term2)
+                return ExceptionUnit(term, term2)
             up.unwind = True
             return term
 
-    def rdconcatenation(self, ps: ParseState) -> EBNFUnit:
+    def rdconcatenation(self, ps: ParseState) -> Unit:
         seq = [self.rdfactor(ps)]
         while True:
             try:
@@ -424,9 +467,9 @@ class EBNFBuilder:
                     # Sequence of 1 thing can be just that one thing
                     return seq[0]
                 else:
-                    return EBNFSeq(seq)
+                    return SeqUnit(seq)
 
-    def rdalternation(self, ps: ParseState) -> EBNFUnit:
+    def rdalternation(self, ps: ParseState) -> Unit:
         seq = [self.rdconcatenation(ps)]
 
         while True:
@@ -436,10 +479,10 @@ class EBNFBuilder:
                     ps.expectstring('|')
             except SyntaxError:
                 if len(seq) == 1:
-                    # Or of 1 thing can be just that one thing
+                    # OrUnit of 1 thing can be just that one thing
                     return seq[0]
                 else:
-                    return EBNFOr(seq)
+                    return OrUnit(seq)
 
             ps.skipspace()
             seq.append(self.rdconcatenation(ps))
@@ -474,9 +517,9 @@ class EBNFBuilder:
             
     def parse(self, key:str, src:str):
         ps = ParseState(src)
-        for rover, symbol, value in self.symbols[key]._check(ps):
-            print('RESULT!!!')
-            print(rover, symbol, value)
+        result = self.symbols[key]._check(ps)
+        print('RESULT!!!')
+        print(result)
 
 def main():
     filename = 'c.ebnf'
@@ -484,7 +527,7 @@ def main():
 
     with open(filename, 'r') as src:
         srctext = src.read()
-    b = EBNFBuilder()
+    b = Builder()
     b.build(srctext)
 
     test = '''
