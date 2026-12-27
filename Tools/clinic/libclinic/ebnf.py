@@ -32,7 +32,7 @@ class ParseState:
         raise SyntaxError(f'[{self.line}:{self.rover - self.linestart+1}] {message}')
 
     def consume(self, l:int):
-        assert(l>0)
+        assert(l >= 0)
         if not (self.rover+l <= len(self.text)):
             print(self.rover+l, len(self.text), len(self.tail))
         assert(self.rover+l <= len(self.text))
@@ -331,6 +331,9 @@ class EBNFBuilder:
             elif tail.startswith('\\b'):
                 ps.consume(2)
                 s += '\b'
+            elif tail.startswith('\\\\'):
+                ps.consume(2)
+                s += '\\'
             else:
                 assert(len(tail))
                 s += tail[0]
@@ -450,7 +453,8 @@ class EBNFBuilder:
         ps.skipspace()
         ps.expectchar(lambda x:x ==';' or x == '.', "'.' or ';'")
         self.symbols[id] = alt
-        print(f'{id} = {alt}')
+        alt.symbol = id
+        dprint(f'{id} = {alt}')
 
     def build(self, src: str):
         ps = ParseState(src)

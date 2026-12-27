@@ -164,11 +164,9 @@ unary_operator = "&"
 
 type_name = specifier_qualifier {w specifier_qualifier} [w abstract_declarator];
 
-parameter_type_list = parameter_list
-                        | parameter_list w "," w "...";
+parameter_type_list = parameter_list [w "," w "..."];
 
-parameter_list = parameter_declaration
-                   | parameter_declaration w "," w parameter_list;
+parameter_list = parameter_declaration {w "," w parameter_declaration};
 
 parameter_declaration = declaration_specifier {w declaration_specifier} [ w declarator | w abstract_declarator ];
 
@@ -240,7 +238,7 @@ jump_statement = "goto" w identifier w ";"
 
 identifier = r"[A-Za-z_][A-Za-z_0-9]*";
 
-string = r"\"([^\\\\\"]|\\\\([abefnrtv\\\\'\"\\?]|[0-7][0-7][0-7]|x[0-9a-f][0-9a-f]|u[0-9a-f][0-9a-f][0-9a-f][0-9a-f]|U[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]))*\\"";
+string = r"\"([^\\\\\"]|\\\\([abefnrtv\\\\'\"\\?]|[0-7][0-7][0-7]|x[0-9a-f][0-9a-f]|u[0-9a-f][0-9a-f][0-9a-f][0-9a-f]|U[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]))*\\\"";
 
 integer_constant = decimal_constant [integer_suffix]
                     | octal_constant [integer_suffix]
