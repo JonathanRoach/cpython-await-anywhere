@@ -1,24 +1,102 @@
 from typing import List, Dict, Tuple, Generator, Any
 import re
+import sys
 
 def dprint(*args, **kwargs):
     if False:
         print(*args, **kwargs)
 
-class ENBFParseState:
+class ParseState:
     text: str
     rover: int
+    line: int
+    linestart: int
+
+    _idpattern = re.compile(r'[a-zA-Z][a-zA-Z0-9_]*')
 
     def __init__(self, text:str):
         self.text = text
         self.rover = 0
+        self.line = 1
+        self.linestart = 0
+
+    @property
+    def ch(self) -> str:
+        return self.text[self.rover:self.rover+1]
 
     @property
     def tail(self) -> str:
         return self.text[self.rover:]
 
+    def syntaxerror(self, message:str):
+        raise SyntaxError(f'[{self.line}:{self.rover - self.linestart+1}] {message}')
+
     def consume(self, l:int):
+        assert(l>0)
+        if not (self.rover+l <= len(self.text)):
+            print(self.rover+l, len(self.text), len(self.tail))
+        assert(self.rover+l <= len(self.text))
+        for i in range(self.rover, self.rover+l):
+            ch = self.text[i]
+            if ch == '\n':
+                self.line += 1
+                self.linestart = i+1
         self.rover += l
+
+    def skipchar(self, cond):
+        while cond(self):
+            self.consume(1)
+
+    def skipspace(self):
+        return self.skipchar(lambda ps:ps.ch.isspace())
+
+    def skiptospace(self):
+        return self.skipchar(lambda ps:not ps.ch.isspace())
+
+    def expectstring(self, s):
+        if not self.tail.startswith(s):
+            self.syntaxerror(f"Expecting '{s}'")
+        self.consume(len(s))
+
+    def expectchar(self, cond, description):
+        if not cond(self.ch):
+            self.syntaxerror(f"Expecting {description}")
+        self.consume(1)
+
+    def rdchar(self, cond):
+        oldrover = self.rover
+        self.skipchar(cond)
+        return self.text[oldrover:self.rover]
+
+    def rdidentifier(self):
+        idm = self._idpattern.match(self.tail)
+        if not idm:
+            self.syntaxerror(f"Expecting identifier")
+        self.consume(len(idm.group(0)))
+        return idm.group(0)
+
+class UnwindPoint:
+    ps:ParseState
+    rover: int
+    line: int
+    linestart: int
+    unwind: bool
+
+    def __init__(self, ps:ParseState):
+        self.ps = ps
+
+    def __enter__(self):
+        self.rover = self.ps.rover
+        self.line = self.ps.line
+        self.linestart = self.ps.linestart
+        self.unwind = False
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        if self.unwind or exc_type is SyntaxError:
+            self.ps.rover = self.rover
+            self.ps.line = self.line
+            self.ps.linestart = self.linestart
 
 class EBNFUnit:
     symbol: str | None
@@ -31,19 +109,20 @@ class EBNFUnit:
     # size - how much input has been consumed
     # symbol/None - what symbol has been completed
     # data - data for the symbol
-    def _check(self, ps:ENBFParseState, indent:str = '') -> Generator[Tuple[int, str, Any], Any, None]:
+    def _check(self, ps:ParseState, indent:str = '') -> Generator[Tuple[int, str, Any], Any, None]:
         ...
 
     def _checkrefs(self, units: Dict[str, 'EBNFUnit']):
         pass
 
 class EBNFString(EBNFUnit):
-    def __init__(self, s:str, symbol: str | None = None):
+    def __init__(self, s:str, isre:bool, symbol: str | None = None):
         super().__init__(symbol)
         self.s = s
+        self.isre = isre
         ms = ''
-        if s.startswith('%re%'):
-            ms = s[4:]
+        if isre:
+            ms = s
         else:
             ms = re.escape(s)
         self.m = re.compile(ms)
@@ -59,7 +138,7 @@ class EBNFString(EBNFUnit):
             yield mlen, self.symbol, m.group(0)
 
     def __str__(self):
-        return f'[str {self.s}]'
+        return f'[{"re" if self.isre else "str"} {self.s}]'
 
 class EBNFOpt(EBNFUnit):
     unit: EBNFUnit
@@ -174,7 +253,7 @@ class EBNFRef(EBNFUnit):
         self.unit = units[self.name]
 
     def __str__(self):
-        return f'<{self.name}>'
+        return f'{self.name}'
 
 class EBNFAnyChars(EBNFUnit):
 
@@ -208,343 +287,200 @@ class EBNFBuilder:
             'any-char': EBNFAnyChars,
         }
 
-    def skipchar(self, line, rover, cond):
-        l = len(line)
-        while rover < l and cond(line[rover]):
-            rover += 1
-        return rover
-
-    def skipspace(self, line, rover):
-        return self.skipchar(line, rover, lambda x:x.isspace())
-
-    def skiptospace(self, line, rover):
-        return self.skipchar(line, rover, lambda x:not x.isspace())
-
-    def skipstring(self, line, rover, s):
-        if line[rover:].startswith(s):
-            return rover+len(s)
-        raise SyntaxError(f"Expecting '{s}'")
-
-    def rdchar(self, line, rover, cond):
-        nextrover = self.skipchar(line, rover, cond)
-        return nextrover, line[rover:nextrover]
-
-    def rdidentifier(self, line, rover):
-        if rover >= len(line) or not isidentifierstart.fullmatch(line[rover]):
-            raise SyntaxError(f'Identifier not found: {line[rover:rover+8]}')
-        nextrover, id = self.rdchar(line, rover+1, lambda x:isidentifierstartmid.fullmatch(x))
-        return nextrover, line[rover]+id
-
-    def rditem(self, line:str, rover:int) -> Tuple[int, EBNFUnit]:
-        ...
-
-    def rdescapedstring(self, line, rover, term):
-        startrover = rover
-        end = len(line)
+    def rdterminal(self, ps:ParseState) -> EBNFUnit:
+        tail = ps.tail
+        if tail.startswith("'"):
+            quote = "'"
+            isre = False
+            ps.consume(1)
+        elif tail.startswith('"'):
+            quote = '"'
+            isre = False
+            ps.consume(1)
+        elif tail.startswith('r"'):
+            quote = '"'
+            isre = True
+            ps.consume(2)
+        elif tail.startswith("r'"):
+            quote = "'"
+            isre = True
+            ps.consume(2)
+        else:
+            ps.syntaxerror("Not an opening quote")
         s = ''
-        while rover < end:
-            ch = line[rover]
-            rover, isterm = term(line, rover)
-            if isterm:
-                return rover, s
-            elif ch == '\\':
-                rover += 1
-                if rover >= end:
-                    raise SyntaxError(f'Unterminated string {line[startrover:]}')
-                ch = line[rover]
-                if ch == 'n':
-                    s += '\n'
-                elif ch == 'r':
-                    s += '\r'
-                elif ch == 't':
-                    s += '\t'
-                elif ch == 'b':
-                    s += '\b'
-                elif ch == 'f':
-                    s += '\f'
-                else:
-                    s += ch
+        tail = ps.tail
+        while tail:
+            if tail.startswith(quote):
+                ps.consume(1)
+                return EBNFString(s, isre)
+            elif tail.startswith('\\'+quote):
+                ps.consume(2)
+                s += quote
+            elif tail.startswith('\\n'):
+                ps.consume(2)
+                s += '\n'
+            elif tail.startswith('\\t'):
+                ps.consume(2)
+                s += '\t'
+            elif tail.startswith('\\r'):
+                ps.consume(2)
+                s += '\r'
+            elif tail.startswith('\\f'):
+                ps.consume(2)
+                s += '\f'
+            elif tail.startswith('\\b'):
+                ps.consume(2)
+                s += '\b'
             else:
-                s += ch
-            rover += 1
-        rover, isterm = term(line, rover)
-        if isterm:
-            return rover, s
-        raise SyntaxError(f'Unterminated string {line[startrover:]}')
+                assert(len(tail))
+                s += tail[0]
+                ps.consume(1)
+            tail = ps.tail
+        ps.syntaxerror("Unterminated string")
 
-    def rdtospace(self, line, rover):
-        nextrover = self.skiptospace(line, rover)
-        return nextrover, line[rover:nextrover]
+    def rdterm(self, ps:ParseState) -> EBNFUnit:
+        tail = ps.tail
+        if tail.startswith('(/'):
+            ps.consume(1)
+            ps.skipspace()
+            alt = self.rdalternation(ps)
+            ps.skipspace()
+            ps.expectstring('/)')
+            return EBNFOpt(alt, 0, 1)
+        elif tail.startswith('(:'):
+            ps.consume(1)
+            ps.skipspace()
+            alt = self.rdalternation(ps)
+            ps.skipspace()
+            ps.expectstring(':)')
+            return EBNFOpt(alt, 0, None)
+        elif tail.startswith('('):
+            ps.consume(1)
+            ps.skipspace()
+            alt = self.rdalternation(ps)
+            ps.skipspace()
+            ps.expectstring(')')
+            return alt
+        elif tail.startswith('['):
+            ps.consume(1)
+            ps.skipspace()
+            alt = self.rdalternation(ps)
+            ps.skipspace()
+            ps.expectstring(']')
+            return EBNFOpt(alt, 0, 1)
+        elif tail.startswith('{'):
+            ps.consume(1)
+            ps.skipspace()
+            alt = self.rdalternation(ps)
+            ps.skipspace()
+            ps.expectstring('}')
+            return EBNFOpt(alt, 0, None)
 
-    def rdsequence(self, line: str, rover:int) -> Tuple[int, EBNFUnit]:
-        rover, item = self.rditem(line, rover)
-        seq = [item]
-        validto = rover
+        try:
+            with UnwindPoint(ps):
+                return self.rdterminal(ps)
+        except SyntaxError:
+            pass
+        id = ps.rdidentifier()
+        return EBNFRef(id)
+
+    def rdfactor(self, ps: ParseState) -> EBNFUnit:
+        term = self.rdterm(ps)
+        with UnwindPoint(ps) as up:
+            ps.skipspace()
+            ch = ps.ch
+            if ch == '?':
+                ps.consume(1)
+                return EBNFOpt(term, 0, 1)
+            elif ch == '*':
+                ps.consume(1)
+                return EBNFOpt(term, 0, None)
+            elif ch == '+':
+                ps.consume(1)
+                return EBNFOpt(term, 1, None)
+            elif ch == '-':
+                ps.consume(1)
+                ps.skipspace()
+                term2 = self.rdterm(ps)
+                return EBNFException(term, term2)
+            up.unwind = True
+            return term
+
+    def rdconcatenation(self, ps: ParseState) -> EBNFUnit:
+        seq = [self.rdfactor(ps)]
         while True:
-            oldrover = rover
-            rover = self.skipspace(line, rover)
-            if oldrover == rover:
-                break
-            oldrover = rover
             try:
-                rover, item = self.rditem(line, rover)
+                with UnwindPoint(ps):
+                    ps.skipspace()
+                    if ps.ch == ',':
+                        ps.consume(1)
+                        ps.skipspace()
+                    seq.append(self.rdfactor(ps))
             except SyntaxError:
-                break
-            seq.append(item)
-            validto = rover
+                if len(seq) == 1:
+                    # Sequence of 1 thing can be just that one thing
+                    return seq[0]
+                else:
+                    return EBNFSeq(seq)
 
-        # Sequence of 1 thing can be just that one thing
-        if len(seq) == 1:
-            return validto, seq[0]
+    def rdalternation(self, ps: ParseState) -> EBNFUnit:
+        seq = [self.rdconcatenation(ps)]
 
-        return validto, EBNFSeq(seq)
-
-    def rdorsequence(self, line: str, rover:int) -> Tuple[int, EBNFUnit]:
-        rover, item = self.rdsequence(line, rover)
-        seq = [item]
-        validto = rover
-
-        l = len(line)
         while True:
-            oldrover = rover
-            rover = self.skipspace(line, rover+1)
-            if oldrover == rover:
-                break
             try:
-                rover = self.skipstring(line, rover, '|')
+                with UnwindPoint(ps):
+                    ps.skipspace()
+                    ps.expectstring('|')
             except SyntaxError:
-                break
-            rover = self.skipspace(line, rover+1)
-            rover, item = self.rdsequence(line, rover)
-            seq.append(item)
-            validto = rover
+                if len(seq) == 1:
+                    # Or of 1 thing can be just that one thing
+                    return seq[0]
+                else:
+                    return EBNFOr(seq)
 
-        # Or of 1 thing can be just that one thing
-        if len(seq) == 1:
-            return validto, seq[0]
+            ps.skipspace()
+            seq.append(self.rdconcatenation(ps))
 
-        return validto, EBNFOr(seq)
+    def expectrule(self, ps:ParseState):
+        id = ps.rdidentifier()
+        ps.skipspace()
+        ps.expectstring('=')
+        ps.skipspace()
+        alt = self.rdalternation(ps)
+        ps.skipspace()
+        ps.expectchar(lambda x:x ==';' or x == '.', "'.' or ';'")
+        self.symbols[id] = alt
+        print(f'{id} = {alt}')
 
     def build(self, src: str):
-        line = ''
-        for srcline in src.splitlines():
-            if srcline == '':
-                if line:
-                    self.buildline(line)
-                    line = ''
-            elif srcline[0].isspace():
-                line += srcline
-            else:
-                if line:
-                    self.buildline(line)
-                line = srcline
-        if line:
-            self.buildline(line)
+        ps = ParseState(src)
+        ps.skipspace()
+        while ps.tail:
+            ps.skipspace()
+            with UnwindPoint(ps):
+                self.expectrule(ps)
+            ps.skipspace()
 
         for k, v in self.symbols.items():
-            v._checkrefs(self.symbols)
+            try:
+                v._checkrefs(self.symbols)
+            except SyntaxError:
+                print(f'.. in {k}')
+                raise
             
-
     def parse(self, key:str, src:str):
-        ps = ENBFParseState(src)
+        ps = ParseState(src)
         for rover, symbol, value in self.symbols[key]._check(ps):
             print('RESULT!!!')
             print(rover, symbol, value)
 
-class ChubekEBNFBuilder(EBNFBuilder):
-
-    def rditem(self, line: str, rover: int) -> Tuple[int, EBNFUnit]:
-        if rover >= len(line):
-            raise SyntaxError('No text to read item')
-        ch = line[rover]
-
-        if ch == "'":
-            nextrover, item = self.rdescapedstring(line, rover+1, lambda line, rover: (rover+1, True) if rover < len(line) and line[rover] == "'" else (rover, False))
-            return self.skipspace(line, nextrover), EBNFString(item)
-
-        elif ch == '"':
-            nextrover, item = self.rdescapedstring(line, rover+1, lambda line, rover: (rover+1, True) if rover < len(line) and line[rover] == '"' else (rover, False))
-            return self.skipspace(line, nextrover+1), EBNFString(item)
-
-        elif ch == '(':
-            return self.rdtoket(line, self.skipspace(line, rover+1), ')')
-
-        elif ch == '[':
-            return self.rdtoket(line, self.skipspace(line, rover+1), ']')
-
-        elif ch == '{':
-            return self.rdtoket(line, self.skipspace(line, rover+1), '}')
-
-        elif ch == '?':
-            nextrover = self.skipspace(line, rover+1)
-            nextrover, id = self.rdtospace(line, nextrover)
-            if not isidentifier.fullmatch(id):
-                raise SyntaxError(f'Bad identifier: {id}')
-            nextrover = self.skipspace(line, nextrover)
-            nextrover = self.skipstring(line, nextrover, '?')
-            nextrover = self.skipspace(line, nextrover)
-
-            if id not in self.specialsequence:
-                raise SyntaxError(f"Unknown special sequence: '{id}'")
-            
-            return nextrover, self.specialsequence[id]()
-
-        elif isidentifier.fullmatch(ch):
-            nextrover, id = self.rdtospace(line, rover)
-            if not isidentifier.fullmatch(id):
-                raise SyntaxError(f'Bad identifier: {id}')
-            return self.skipspace(line, nextrover), EBNFRef(id)
-
-        else:
-            raise SyntaxError(f"Item not recognised: {line[rover:]}")
-
-    def rdtoket(self, line: str, rover: int, ket: str) -> Tuple[int, EBNFUnit]:
-        rover, item = self.rdorsequence(line, rover)
-        if rover >= len(line) or line[rover] != ket:
-            raise SystemError(f"Expecting a '{ket}'")
-        if ket == ')':
-            return self.skipspace(line, rover+1), item
-        elif ket == '}':
-            return self.skipspace(line, rover+1), EBNFOpt(item, 0, None)
-        elif ket == ']':
-            return self.skipspace(line, rover+1), EBNFOpt(item, 0, 1)
-        else:
-            raise SystemError(f"Unrecognised ket '{ket}'")
-
-    def buildsymbol(self, line: str, rover: int):
-        nextrover, id = self.rdtospace(line, rover)
-        if not isidentifier.fullmatch(id):
-            raise SyntaxError(f'Bad identifier: {id}')
-
-        rover = self.skipspace(line, nextrover)
-        rover = self.skipstring(line, rover, '::=')
-        rover = self.skipspace(line, rover)
-        rover, item = self.rdorsequence(line, rover)
-        item.symbol = id
-        self.symbols[id] = item
-        # print(f'{id} = {item}')
-        return rover
-
-    def buildline(self, line: str):
-        if line[0] == '+':
-            return
-        if istagline.fullmatch(line):
-            return
-        rover = 0
-        end = len(line)
-        while rover < end:
-            ch = line[rover]
-            if isidentifier.fullmatch(ch):
-                rover = self.buildsymbol(line, rover)
-                if rover < len(line):
-                    raise SyntaxError(f"Unexpected characters at line end: '{line[rover:]}'")
-            else:
-                raise SyntaxError(f"Unrecognised line: {line[rover:rover+20]}")
-
-
-class WMichEBNFBuilder(EBNFBuilder):
-
-    startswithref = re.compile(r'<[a-zA-Z][a-zA-Z0-9\-]*>((\s|}).*|)')
-
-    def rditem(self, line: str, rover: int) -> Tuple[int, EBNFUnit]:
-        if rover >= len(line):
-            raise SyntaxError('No text to read item')
-        ch = line[rover]
-
-        if ch == '|' and rover+1 < len(line) and line[rover+1].isspace():
-            raise SyntaxError('Not an item')
-
-        elif self.startswithref.fullmatch(line[rover:]):
-            # reference to another definition
-            rover, id = self.rdidentifier(line, rover+1)
-            rover = self.skipstring(line, rover, '>')
-            return rover, EBNFRef(id)
-
-        elif ch == '{' and rover+1 < len(line) and not line[rover+1].isspace():
-            # '{' followed by a non-space is a repeat/optional group
-            return self.rdtoket(line, rover+1)
-
-        elif ch == '?':
-            nextrover = self.skipspace(line, rover+1)
-            nextrover, id = self.rdidentifier(line, nextrover)
-            nextrover = self.skipspace(line, nextrover)
-            nextrover = self.skipstring(line, nextrover, '?')
-
-            if id not in self.specialsequence:
-                raise SyntaxError(f"Unknown special sequence: '{id}'")
-            
-            return nextrover, self.specialsequence[id]()
-
-        else:
-            def term(line, rover):
-                if rover >= len(line):
-                    return rover, True
-                elif line[rover].isspace():
-                    return rover, True
-                else:
-                    return rover, False
-                
-            nextrover, item = self.rdescapedstring(line, rover, term)
-            return nextrover, EBNFString(item)
-
-    def rdtoket(self, line: str, rover: int) -> Tuple[int, EBNFUnit]:
-        rover, item = self.rdorsequence(line, rover)
-        if rover >= len(line) or line[rover] != '}':
-            raise SystemError(f"Expecting a '}}', but got '{line[rover:rover+20]}'")
-        rover += 1
-        if rover >= len(line):
-            raise SyntaxError(f"Expecting }}?, }}* or }}+ not '{line[rover:rover+8]}'")
-        if line[rover] == '?':
-            # {<stuff>}? is 0 or 1
-            lo = 0
-            hi = 1
-            rover += 1
-        elif line[rover] == '*':
-            # {<stuff>}* is 0 or more
-            lo = 0
-            hi = None
-            rover += 1
-        elif line[rover] == '+':
-            # {<stuff>}+ is 1 or more
-            lo = 1
-            hi = None
-            rover += 1
-        else:
-            raise SyntaxError(f"Expecting }}?, }}* or }}+ not '{line[rover:rover+8]}'")
-        return rover, EBNFOpt(item, lo, hi)
-
-    def buildsymbol(self, line: str, rover: int):
-        rover, id = self.rdidentifier(line, 1)
-        rover = self.skipstring(line, rover, '>')
-        rover = self.skipspace(line, rover)
-        rover = self.skipstring(line, rover, '::=')
-        rover = self.skipspace(line, rover)
-        rover, item = self.rdorsequence(line, rover)
-        item.symbol = id
-        self.symbols[id] = item
-        dprint(f'{id} = {item}')
-        return rover
-
-    def buildline(self, line: str):
-        dprint(line)
-        if line[0] == '<':
-            self.buildsymbol(line, 0)
-            return
-        if len(line) == 0:
-            return
-        raise SyntaxError(f"Line not recognised: {line}")
-
 def main():
-    # filename = 'c.ebnf'
-    # ebnfdialect = ChubekEBNFBuilder
-    # signame = 'fun-signature'
-    filename = 'c1.ebnf'
-    ebnfdialect = WMichEBNFBuilder
-    signame = 'function-definition-signature'
+    filename = 'c.ebnf'
+    signame = 'function_definition_signature'
 
     with open(filename, 'r') as src:
         srctext = src.read()
-    b = ebnfdialect()
+    b = EBNFBuilder()
     b.build(srctext)
 
     test = '''
