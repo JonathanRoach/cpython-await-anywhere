@@ -276,11 +276,11 @@ class ExceptionUnit(Unit):
                 return UnitResult(up, self, item, indent)
 
     def _checkrefs(self, units: Dict[str, Unit]):
-        for unit in self.seq:
-            unit._checkrefs(units)
+        self.mustbe._checkrefs(units)
+        self.mustnotbe._checkrefs(units)
 
     def __str__(self):
-        return f'[or {" | ".join([str(item) for item in self.seq])}]'
+        return f'[exc {self.mustbe} - {self.mustnotbe}]'
 
 class RefUnit(Unit):
     name: str
@@ -531,7 +531,7 @@ def main():
     b.build(srctext)
 
     test = '''
-static PyObject *
+auto static PyObject *
 deque_new(PyTypeObject *type, PyObject *args, PyObject *kwds)
 '''
     b.parse(signame, test.strip())
