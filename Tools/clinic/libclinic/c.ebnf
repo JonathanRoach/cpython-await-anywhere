@@ -26,40 +26,30 @@ type_specifier = kw_void
                    | enum_specifier
                    | typedef_name;
 
-struct_or_union_specifier = struct_or_union struct_or_union_specifier_detail;
+struct_or_union_specifier = struct_or_union w struct_or_union_specifier_detail;
 
-struct_or_union_specifier_detail = identifier w "{" w struct_declaration {w struct_declaration} w "}"
-                              | "{" w struct_declaration {w struct_declaration} w "}"
-                              | identifier;
+struct_or_union_specifier_detail = identifier [w "{" w struct_declaration {w struct_declaration} w "}"]
+                              | "{" w struct_declaration {w struct_declaration} w "}";
 
 struct_or_union = kw_struct | kw_union;
 
-struct_declaration = {specifier_qualifier} struct_declarator_list;
+struct_declaration = {specifier_qualifier w} struct_declarator_list;
 
 specifier_qualifier = type_specifier
                         | type_qualifier;
 
-struct_declarator_list = struct_declarator
-                           | struct_declarator_list w "," w struct_declarator;
+struct_declarator_list = struct_declarator {w "," w struct_declarator};
 
-struct_declarator = declarator
-                      | declarator ":" constant_expression
-                      | ":" constant_expression;
+struct_declarator = declarator [w ":" w constant_expression]
+                      | ":" w constant_expression;
 
-declarator = [pointer w] direct_declarator;
+declarator = [pointer w] (identifier | "(" w declarator w ")") declarator_tail;
 
 pointer = "*" {w type_qualifier} [w pointer];
 
 type_qualifier = kw_const | kw_volatile;
 
-direct_declarator = direct_declarator_head {w direct_declarator_tail};
-
-direct_declarator_head = identifier
-                      | "(" w declarator w ")";
-
-direct_declarator_tail = "[" w [constant_expression] w "]"
-                      | "(" w parameter_type_list w ")"
-                      | "(" w {identifier w} ")";
+declarator_tail = {w ("[" w [constant_expression w] "]" | "(" w parameter_type_list w ")")};
 
 constant_expression = conditional_expression;
 
@@ -165,29 +155,19 @@ parameter_list = parameter_declaration {w "," w parameter_declaration};
 
 parameter_declaration = declaration_specifier {w declaration_specifier} [ w declarator | w abstract_declarator ];
 
-abstract_declarator = pointer
-                        | pointer w direct_abstract_declarator
+abstract_declarator = pointer [w direct_abstract_declarator]
                         | direct_abstract_declarator;
 
-direct_abstract_declarator =  direct_abstract_declarator_head {direct_abstract_declarator_tail}
-                               | direct_abstract_declarator_tail {w direct_abstract_declarator_tail};
-
-direct_abstract_declarator_head = "(" abstract_declarator ")";
-
-direct_abstract_declarator_tail = "[" [constant_expression] "]"
-                               | "(" [parameter_type_list] ")";
+direct_abstract_declarator = ["(" abstract_declarator ")"] declarator_tail;
 
 enum_specifier = kw_enum enum_specifier_detail;
 
-enum_specifier_detail = identifier "{" enumerator_list "}"
-                   | "{" enumerator_list "}"
-                   | identifier;
+enum_specifier_detail = identifier [w "{" w enumerator_list w "}"]
+                   | "{" w enumerator_list w "}";
 
-enumerator_list = enumerator
-                    | enumerator_list w "," w enumerator;
+enumerator_list = enumerator {w "," w enumerator};
 
-enumerator = identifier
-               | identifier w "=" w constant_expression;
+enumerator = identifier [w "=" w constant_expression];
 
 typedef_name = identifier;
 

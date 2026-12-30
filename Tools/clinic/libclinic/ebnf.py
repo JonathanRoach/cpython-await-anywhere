@@ -1,6 +1,6 @@
 from typing import List, Dict, Tuple, Generator, Any
+from pathlib import Path
 import re
-import sys
 
 def dprint(*args, **kwargs):
     if False:
@@ -34,8 +34,6 @@ class ParseState:
 
     def consume(self, l:int):
         assert(l >= 0)
-        if not (self.rover+l <= len(self.text)):
-            print(self.rover+l, len(self.text), len(self.tail))
         assert(self.rover+l <= len(self.text))
         for i in range(self.rover, self.rover+l):
             ch = self.text[i]
@@ -132,6 +130,28 @@ class UnitResult:
 
     def __str__(self):
         return f'<{self.symbol if self.symbol else "-"}[{self.start}-{self.end}] {self.value}>'
+
+class UnitResultVisitor:
+    def visit_str(self, result, path):
+        pass
+
+    def visit_result(self, result, path):
+        pass
+
+    def visit(self, result, path):
+        if isinstance(result, str):
+            self.visit_str(result, path)
+        elif isinstance(result, list):
+            for item in result:
+                self.visit(item, path)
+        elif isinstance(result, UnitResult):
+            if result.symbol:
+                if path:
+                    path += '.'
+                path += result.symbol
+                dprint(path)
+            if self.visit_result(result, path) is not True:
+                self.visit(result.value, path)
 
 class StringUnit(Unit):
     def __init__(self, s:str, isre:bool, symbol: str | None = None):
@@ -514,12 +534,17 @@ class Builder:
             except SyntaxError:
                 print(f'.. in {k}')
                 raise
+
+        return self
+
+    def build_file(self, filename: str | Path):
+        with open(filename, 'r') as src:
+            srctext = src.read()
+        return self.build(srctext)
             
     def parse(self, key:str, src:str):
         ps = ParseState(src)
-        result = self.symbols[key]._check(ps)
-        print('RESULT!!!')
-        print(result)
+        return self.symbols[key]._check(ps)
 
 def main():
     filename = 'c.ebnf'
@@ -534,6 +559,64 @@ def main():
 auto static PyObject *
 deque_new(PyTypeObject *type, PyObject *args, PyObject *kwds)
 '''
-    b.parse(signame, test.strip())
+    parsed = b.parse(signame, test.strip())
 
-main()
+    class Rebuilder(UnitResultVisitor):
+        _isidchar = re.compile('[a-zA-Z0-9_]')
+
+        def __init__(self) -> None:
+            self.result = ''
+            self.needws = False
+
+        def visit_str(self, result, path):
+            if self.needws and self._isidchar.match(result):
+                self.result += ' '
+            self.result += result
+            self.needws = False
+
+        def visit_result(self, result, path):
+            if result.symbol == 'w':
+                return True
+            elif result.symbol == 'kb':
+                self.needws = True
+                return True
+
+    class FnParameter(UnitResultVisitor):
+        def __init__(self, parsed) -> None:
+            self.parsed = parsed
+            self.name = None
+            self.visit(parsed, '')
+
+        def visit_str(self, result, path):
+            if path == 'parameter_declaration.declarator.direct_declarator.direct_declarator_head.identifier':
+                self.name = result
+
+        def __str__(self):
+            return self.name
+
+    class FnDecl(UnitResultVisitor):
+        def __init__(self, parsed) -> None:
+            self.parsed = parsed
+            self.params = []
+            self.name = None
+            self.visit(parsed, '')
+
+        def visit_str(self, result, path):
+            if path == 'function_definition_signature.declarator.direct_declarator.direct_declarator_head.identifier':
+                self.name = result
+
+        def visit_result(self, result, path):
+            if path == 'function_definition_signature.declarator.direct_declarator.direct_declarator_tail.parameter_type_list.parameter_list.parameter_declaration':
+                self.params.append(FnParameter(result))
+                return True
+
+        def __str__(self):
+            return f'{self.name}({", ".join([str(item) for item in self.params])})'
+
+    r = Rebuilder()
+    r.visit(parsed, '')
+    print(r.result)
+    d = FnDecl(parsed)
+    print(d)
+
+# main()
